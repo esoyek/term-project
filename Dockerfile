@@ -21,8 +21,10 @@ RUN groupadd --gid 10001 app && useradd --uid 10001 --gid app --no-create-home -
 
 COPY requirements.txt .
 # İmajdaki pip'in kendisi de taranıyor; açıkları kapatılmış sürüme sabitle.
+# setuptools/wheel taban imajla gelir ama çalışma anında kullanılmaz: kaldırılır (VibeHub image-scan).
 RUN pip install pip==26.3 \
-    && pip install -r requirements.txt
+    && pip install -r requirements.txt \
+    && pip uninstall -y setuptools wheel
 
 # Kod root'a ait kalır; uygulama kullanıcısı onu değiştiremez (salt okunur dosya sistemi ile uyumlu).
 COPY . .
