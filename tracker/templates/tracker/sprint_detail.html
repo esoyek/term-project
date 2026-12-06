@@ -7,6 +7,11 @@
   <a href="{% url 'sprint_board' sprint.pk %}" class="btn btn-success"><i class="bi bi-kanban"></i> Sprint Board</a></div>
 </div>
 <p class="text-muted">{{ sprint.start_date }} → {{ sprint.end_date }}</p>
+<form method="post" action="{% url 'sprint_set_status' sprint.pk %}" class="mb-3">{% csrf_token %}
+  {% if sprint.status == 'planned' %}<button name="status" value="active" class="btn btn-sm btn-success"><i class="bi bi-play-circle"></i> Sprint'i Başlat</button>
+  {% elif sprint.status == 'active' %}<button name="status" value="completed" class="btn btn-sm btn-primary"><i class="bi bi-check2-circle"></i> Sprint'i Tamamla</button>
+  {% else %}<button name="status" value="active" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-counterclockwise"></i> Tekrar Aç</button>{% endif %}
+</form>
 <h4 class="mt-4">Sprint'teki Gereksinimler</h4>
 <table class="table bg-white">
   <thead><tr><th>Başlık</th><th>Epic</th><th>Durum</th><th></th></tr></thead>

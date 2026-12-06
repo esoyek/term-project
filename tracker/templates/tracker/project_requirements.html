@@ -1,0 +1,24 @@
+{% extends "tracker/base.html" %}
+{% block title %}Gereksinimler · {{ project.name }}{% endblock %}
+{% block content %}
+<nav class="mb-2"><a href="{% url 'project_detail' project.pk %}">&larr; {{ project.name }}</a></nav>
+<h2 class="mb-3">Gereksinimler</h2>
+<form method="get" class="row g-2 mb-3">
+  <div class="col-md-3"><input type="search" name="q" value="{{ f.q }}" class="form-control" placeholder="Başlık / açıklamada ara"></div>
+  <div class="col-auto"><select name="epic" class="form-select"><option value="">Tüm epic'ler</option>
+    {% for e in epics %}<option value="{{ e.pk }}" {% if f.epic == e.pk|stringformat:"d" %}selected{% endif %}>{{ e.name }}</option>{% endfor %}</select></div>
+  <div class="col-auto"><select name="type" class="form-select"><option value="">Tüm tipler</option>
+    {% for v, l in type_choices %}<option value="{{ v }}" {% if v == f.type %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+  <div class="col-auto"><select name="status" class="form-select"><option value="">Tüm durumlar</option>
+    {% for v, l in status_choices %}<option value="{{ v }}" {% if v == f.status %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+  <div class="col-auto"><button class="btn btn-outline-secondary"><i class="bi bi-funnel"></i> Filtrele</button>
+    <a href="{% url 'project_requirements' project.pk %}" class="btn btn-link">Temizle</a></div>
+</form>
+<table class="table table-hover bg-white">
+  <thead><tr><th>Başlık</th><th>Epic</th><th>Tip</th><th>Durum</th><th>Test Case</th></tr></thead>
+  <tbody>{% for r in requirements %}<tr><td><a href="{% url 'requirement_detail' r.pk %}">{{ r.title }}</a></td>
+    <td><a href="{% url 'epic_detail' r.epic.pk %}">{{ r.epic.name }}</a></td><td>{{ r.get_req_type_display }}</td>
+    <td>{% include "tracker/_status.html" with s=r.status label=r.get_status_display %}</td><td>{{ r.test_cases.count }}</td></tr>
+  {% empty %}<tr><td colspan="5" class="text-muted">Eşleşen gereksinim yok.</td></tr>{% endfor %}</tbody>
+</table>
+{% endblock %}

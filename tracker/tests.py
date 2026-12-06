@@ -1,10 +1,44 @@
 from datetime import date
 
+from django.test import SimpleTestCase
 from django.test import TestCase as DjangoTestCase
 from django.urls import reverse
 
 from .models import (Epic, Project, Requirement, Sprint, TestCase, TestRun, TestStep,
                      TestStepResult)
+from .status import derive_requirement_status, derive_run_status
+
+
+class RunStatusRuleTests(SimpleTestCase):
+    """Slayt 6: bir adımın sonucundan testin durumuna."""
+
+    def test_any_step_failed_means_test_failed(self):
+        self.assertEqual(derive_run_status([1, 2, 3], {1: "passed", 2: "failed"}), "failed")
+
+    def test_all_steps_passed_means_test_passed(self):
+        self.assertEqual(derive_run_status([1, 2], {1: "passed", 2: "passed"}), "passed")
+
+    def test_missing_step_result_means_not_run(self):
+        self.assertEqual(derive_run_status([1, 2], {1: "passed"}), "not_run")
+
+    def test_no_steps_means_not_run(self):
+        self.assertEqual(derive_run_status([], {}), "not_run")
+
+
+class RequirementStatusRuleTests(SimpleTestCase):
+    """Slayt 6: testlerin durumundan gereksinimin durumuna."""
+
+    def test_all_tests_passed_verified(self):
+        self.assertEqual(derive_requirement_status(["passed", "passed"]), "verified")
+
+    def test_any_test_failed_failed(self):
+        self.assertEqual(derive_requirement_status(["passed", "failed", "not_run"]), "failed")
+
+    def test_some_tests_not_run_waiting(self):
+        self.assertEqual(derive_requirement_status(["passed", "not_run"]), "waiting")
+
+    def test_no_tests_waiting(self):
+        self.assertEqual(derive_requirement_status([]), "waiting")
 
 
 class BaseSetup(DjangoTestCase):
@@ -98,18 +132,12 @@ class ViewTests(BaseSetup):
                 reverse("testcase_detail", args=[self.tc.pk]), reverse("sprint_detail", args=[self.sprint.pk]),
                 reverse("sprint_board", args=[self.sprint.pk]),
                 reverse("testrun_execute", args=[self.sprint.pk, self.tc.pk]),
-                reverse("project_create"), reverse("step_add", args=[self.tc.pk])]
+                reverse("project_create"), reverse("step_add", args=[self.tc.pk]),
+                reverse("project_requirements", args=[self.project.pk]),
+                reverse("testrun_detail", args=[self.run.pk]),
+                reverse("sprint_board", args=[self.sprint.pk]) + "?partial=1"]
         for url in urls:
             self.assertEqual(self.client.get(url).status_code, 200, url)
-
-    # def test_execute_post(self):
-    #     url = reverse("testrun_execute", args=[self.sprint.pk, self.tc.pk])
-    #     self.client.post(url, {f"step_{self.s1.pk}": "passed", f"step_{self.s2.pk}": "passed"})
-    #     self.run.refresh_from_db()
-    #     self.req.refresh_from_db()
-    #     self.assertEqual(self.run.status, "passed")
-    #     self.assertEqual(self.req.status, "verified")
-    # yeni testexecutepost
 
     def test_execute_post(self):
         url = reverse("testrun_execute", args=[self.sprint.pk, self.tc.pk])
@@ -153,3 +181,95 @@ class ViewTests(BaseSetup):
         self.sprint.requirements.add(self.req)
         board = self.client.get(reverse("sprint_board", args=[self.sprint.pk]))
         self.assertEqual(board.context["board"][0]["items"][0]["status"], "failed")
+
+
+class FeatureTests(BaseSetup):
+    def test_health_ignores_allowed_hosts(self):
+        # Kubernetes probu Host olarak pod IP'si gönderir.
+        resp = self.client.get("/health/", HTTP_HOST="10.1.2.3")
+        self.assertEqual(resp.status_code, 200)
+
+    def test_archive_toggle(self):
+        url = reverse("project_archive", args=[self.project.pk])
+        self.client.post(url)
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.status, "archived")
+        self.client.post(url)
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.status, "active")
+
+    def test_archive_requires_post(self):
+        self.assertEqual(self.client.get(reverse("project_archive", args=[self.project.pk])).status_code, 405)
+
+    def test_project_requirement_filters(self):
+        other = Requirement.objects.create(epic=self.epic, title="Şifre sıfırlama", req_type="non_functional")
+        url = reverse("project_requirements", args=[self.project.pk])
+        self.assertEqual(list(self.client.get(url, {"q": "sıfırlama"}).context["requirements"]), [other])
+        self.assertEqual(list(self.client.get(url, {"type": "functional"}).context["requirements"]), [self.req])
+        self.assertEqual(self.client.get(url, {"status": "verified"}).context["requirements"].count(), 0)
+
+    def test_sprint_add_and_remove_requirement(self):
+        self.client.post(reverse("sprint_add_requirement", args=[self.sprint.pk]), {"requirement": self.req.pk})
+        self.assertIn(self.req, self.sprint.requirements.all())
+        self.client.post(reverse("sprint_remove_requirement", args=[self.sprint.pk, self.req.pk]))
+        self.assertNotIn(self.req, self.sprint.requirements.all())
+
+    def test_cannot_add_requirement_from_other_project(self):
+        other_epic = Epic.objects.create(project=Project.objects.create(name="Başka"), name="E")
+        other_req = Requirement.objects.create(epic=other_epic, title="R")
+        resp = self.client.post(reverse("sprint_add_requirement", args=[self.sprint.pk]), {"requirement": other_req.pk})
+        self.assertEqual(resp.status_code, 404)
+
+    def test_sprint_status_transition(self):
+        url = reverse("sprint_set_status", args=[self.sprint.pk])
+        self.client.post(url, {"status": "active"})
+        self.sprint.refresh_from_db()
+        self.assertEqual(self.sprint.status, "active")
+        self.client.post(url, {"status": "bogus"})
+        self.sprint.refresh_from_db()
+        self.assertEqual(self.sprint.status, "active")
+
+    def test_sprint_end_before_start_rejected(self):
+        resp = self.client.post(reverse("sprint_create", args=[self.project.pk]), {
+            "name": "Kötü", "start_date": "2026-02-10", "end_date": "2026-02-01", "status": "planned"})
+        self.assertEqual(resp.status_code, 200)
+        self.assertFalse(Sprint.objects.filter(name="Kötü").exists())
+
+    def test_execute_rejects_testcase_from_other_project(self):
+        other_sprint = Sprint.objects.create(project=Project.objects.create(name="Başka"), name="X",
+                                             start_date=date(2026, 1, 1), end_date=date(2026, 1, 2))
+        resp = self.client.get(reverse("testrun_execute", args=[other_sprint.pk, self.tc.pk]))
+        self.assertEqual(resp.status_code, 404)
+
+    def test_execute_without_steps_creates_no_run(self):
+        empty = TestCase.objects.create(requirement=self.req, title="Boş")
+        self.client.post(reverse("testrun_execute", args=[self.sprint.pk, empty.pk]))
+        self.assertEqual(empty.runs.count(), 0)
+
+    def test_board_shows_sprint_status_and_summary(self):
+        """Demo senaryosu: bir adım kalır, board hemen değişir."""
+        self.sprint.requirements.add(self.req)
+        url = reverse("testrun_execute", args=[self.sprint.pk, self.tc.pk])
+        board_url = reverse("sprint_board", args=[self.sprint.pk])
+
+        resp = self.client.get(board_url)
+        self.assertEqual(resp.context["board"][0]["sprint_status"], "waiting")
+
+        self.client.post(url, {f"step_{self.s1.pk}": "passed", f"step_{self.s2.pk}": "passed"})
+        resp = self.client.get(board_url + "?partial=1")
+        self.assertEqual(resp.context["board"][0]["sprint_status"], "verified")
+        self.assertEqual(resp.context["summary"]["percent"], 100)
+        self.assertTemplateUsed(resp, "tracker/_board.html")
+        self.assertTemplateNotUsed(resp, "tracker/base.html")
+
+        self.client.post(url, {f"step_{self.s1.pk}": "passed", f"step_{self.s2.pk}": "failed"})
+        resp = self.client.get(board_url)
+        self.assertEqual(resp.context["board"][0]["sprint_status"], "failed")
+        self.assertEqual(resp.context["summary"]["failed"], 1)
+
+    def test_run_detail_shows_step_results(self):
+        self.result(self.s1, "passed")
+        self.result(self.s2, "failed")
+        self.run.refresh_status()
+        resp = self.client.get(reverse("testrun_detail", args=[self.run.pk]))
+        self.assertEqual([r["result"].status for r in resp.context["rows"]], ["passed", "failed"])

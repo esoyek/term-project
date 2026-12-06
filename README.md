@@ -1,0 +1,99 @@
+# SprintTrack — Gereksinim, Sprint ve Test Takibi
+
+CENG413 dönem projesi. Proje yöneticisi (PM), iş analisti (BA) ve QA analisti aynı tabloya bakar:
+**epic → gereksinim → test case → adım → sonuç**. QA bir sonuç girdiğinde gereksinim ve sprint board'u anında güncellenir.
+
+## Özellikler
+
+| Blok | Neler var |
+|---|---|
+| Proje ve epic (FR-01–04) | Proje oluştur / düzenle / arşivle (ve arşivden çıkar); öncelikli epic'ler |
+| Gereksinimler (FR-05–08) | Epic altında fonksiyonel / fonksiyonel olmayan gereksinim, kabul kriterleri; epic, tip, durum ve metinle filtreleme; bağlı testler ve son sonuçları |
+| Test case (FR-09–13) | Gereksinime bağlı test case, sıralı adımlar (ekle / düzenle / sil), test case kopyalama |
+| Sprint (FR-14–17) | Sprint oluştur / düzenle, gereksinim ekle / çıkar, durumlar: Planned → Active → Completed |
+| Çalıştırma ve canlı durum (FR-18–24) | Adım adım Passed / Failed + not, türetilmiş test ve gereksinim durumu, 5 sn'de bir kendini yenileyen sprint board, çalıştırma geçmişi ve detay sayfası |
+
+### Durum kuralları (`tracker/status.py`)
+
+| Eğer… | …o zaman |
+|---|---|
+| Testin herhangi bir adımı kaldı | Test: **failed** |
+| Tüm adımlar geçti | Test: **passed** |
+| Sonucu girilmemiş adım var | Test: **not_run** |
+| Gereksinimin tüm testleri geçti | Gereksinim: **verified** |
+| Herhangi bir testi kaldı | Gereksinim: **failed** |
+| Bazı testler henüz koşulmadı | Gereksinim: **waiting** |
+
+Gereksinimin genel durumu her test case'in **en son** çalıştırmasına göre hesaplanır. Sprint board'u ise yalnızca o sprintteki çalıştırmalara bakar.
+
+## Yerelde çalıştırma
+
+Gereksinim: Python 3.12.
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env          # SECRET_KEY değerini değiştirin
+python manage.py migrate
+python manage.py runserver
+```
+
+`DATABASE_URL` boşsa SQLite kullanılır. Uygulama: http://127.0.0.1:8000, sağlık kontrolü: `/health/`.
+
+### Docker ile (PostgreSQL dahil)
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
+### Testler ve güvenlik kontrolleri
+
+```bash
+python manage.py test
+bandit -r tracker config -ll
+pip-audit -r requirements.txt --strict
+```
+
+## Ortam değişkenleri
+
+| Değişken | Açıklama |
+|---|---|
+| `SECRET_KEY` | **Zorunlu** (DEBUG=False iken). Uzun, rastgele bir değer; VibeHub'da secret olarak verin. |
+| `DEBUG` | Üretimde `False`. |
+| `ALLOWED_HOSTS` | Virgülle ayrılmış alan adları, örn. VibeHub'daki uygulama adresiniz. |
+| `CSRF_TRUSTED_ORIGINS` | `https://` ile tam adres; HTTPS arkasında form gönderimi için gerekli. |
+| `DATABASE_URL` | VibeHub veritabanı bağlantısı (`postgres://...`). |
+| `WEB_CONCURRENCY` | Gunicorn worker sayısı (varsayılan 2). |
+| `LOG_LEVEL` | Varsayılan `INFO`. |
+
+Hiçbir anahtar veya şifre koda ya da depoya yazılmaz; `.env` dosyası `.gitignore`'dadır.
+
+## Mühendislik kuralları nasıl karşılanıyor
+
+| Kural | Nerede |
+|---|---|
+| Durumsuz uygulama, veri VibeHub veritabanında | Tüm veri `DATABASE_URL` ile bağlanan veritabanında; statik dosyalar imajın içinde (WhiteNoise); konteyner salt okunur dosya sistemiyle çalışabilir |
+| Root olmayan kullanıcı, sabitlenmiş taban imaj | `Dockerfile`: `python:3.12.16-slim-bookworm`, `USER 10001` |
+| Anahtarlar ve ayarlar ortam değişkenlerinden | `config/settings.py` (`python-decouple`); CI'da gitleaks ile sır taraması |
+| Sağlık uç noktası ve kaynak sınırları | `/health/` veritabanını da kontrol eder (503 döner); Docker `HEALTHCHECK`; `docker-compose.yml` içinde CPU / bellek sınırı; VibeHub'da da istek/sınır değerleri verilmeli |
+| Birim testleri ve güvenlik kontrollü pipeline | `.github/workflows/ci.yml`: migration kontrolü, testler, bandit, pip-audit, gitleaks, Docker build + `/health/` duman testi |
+| README ve AI kullanım günlüğü | Bu dosya ve [`AI_LOG.md`](AI_LOG.md) |
+
+Not: HTTPS yönlendirmesi ve HSTS, VibeHub ingress katmanında yapılır; uygulama `X-Forwarded-Proto` başlığına güvenir.
+
+## VibeHub'a yayınlama
+
+1. VibeHub'da projeyi açın; ortam değişkenlerini (yukarıdaki tablo) secret / configmap olarak girin.
+2. Veritabanını bağlayın ve `DATABASE_URL`'i verin.
+3. Bu depodan build alın ve release yayınlayın. Konteyner açılışta `migrate` çalıştırır, sonra 8000 portunda gunicorn'u başlatır.
+4. Sağlık kontrolü yolu: `/health/`.
+5. "Packages" sayfasındaki güvenlik bulgularını kapatın (özellikle critical / high).
+
+## Demo senaryosu
+
+1. Proje oluştur → epic ekle → gereksinim yaz → test case ve iki adım ekle.
+2. Sprint oluştur, gereksinimi sprint'e ekle, sprint'i başlat, **Sprint Board**'u aç.
+3. Başka bir sekmede **Çalıştır**'a tıkla, bir adımı **Failed** işaretle ve kaydet.
+4. İlk sekmedeki board'un sayfa yenilenmeden kırmızıya döndüğünü göster (5 sn içinde).

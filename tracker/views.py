@@ -1,14 +1,23 @@
 from django.contrib import messages
-from django.http import JsonResponse
+from django.db import connection
+from django.db.models import Q
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from .forms import EpicForm, ProjectForm, RequirementForm, SprintForm, TestCaseForm, TestStepForm
 from .models import (Epic, Project, Requirement, Sprint, SprintRequirement, TestCase, TestRun,
                      TestStep, TestStepResult)
+from .status import derive_requirement_status
 
 
 def health(request):
+    """Liveness/readiness: uygulama ayakta ve veritabanına ulaşabiliyor mu?"""
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+    except Exception:  # veritabanına ulaşılamıyorsa 503 dön
+        return JsonResponse({"status": "error", "database": "unreachable"}, status=503)
     return JsonResponse({"status": "ok"})
 
 
@@ -51,11 +60,31 @@ def project_edit(request, pk):
 
 @require_POST
 def project_archive(request, pk):
+    """Arşivle / arşivden çıkar (toggle)."""
     project = get_object_or_404(Project, pk=pk)
-    project.status = "archived"
+    project.status = "active" if project.status == "archived" else "archived"
     project.save(update_fields=["status"])
-    messages.info(request, "Proje arşivlendi.")
+    messages.info(request, "Proje arşivlendi." if project.status == "archived" else "Proje tekrar aktif.")
     return redirect("project_detail", pk=pk)
+
+
+def project_requirements(request, pk):
+    """Projedeki tüm gereksinimler; epic, tip, durum ve metin ile filtrelenebilir."""
+    project = get_object_or_404(Project, pk=pk)
+    reqs = Requirement.objects.filter(epic__project=project).select_related("epic").order_by("epic__name", "title")
+    f = {k: request.GET.get(k, "").strip() for k in ("epic", "type", "status", "q")}
+    if f["epic"].isdigit():
+        reqs = reqs.filter(epic_id=int(f["epic"]))
+    if f["type"]:
+        reqs = reqs.filter(req_type=f["type"])
+    if f["status"]:
+        reqs = reqs.filter(status=f["status"])
+    if f["q"]:
+        reqs = reqs.filter(Q(title__icontains=f["q"]) | Q(description__icontains=f["q"]))
+    return render(request, "tracker/project_requirements.html", {
+        "project": project, "requirements": reqs, "f": f, "epics": project.epics.all(),
+        "type_choices": Requirement.TYPE_CHOICES, "status_choices": Requirement.STATUS_CHOICES,
+    })
 
 
 # ---- Epics ----
@@ -96,7 +125,9 @@ def requirement_create(request, pk):
 
 def requirement_detail(request, pk):
     req = get_object_or_404(Requirement, pk=pk)
-    return render(request, "tracker/requirement_detail.html", {"requirement": req, "test_cases": req.test_cases.all()})
+    return render(request, "tracker/requirement_detail.html", {
+        "requirement": req, "test_rows": req.latest_runs(), "sprints": req.sprints.all(),
+    })
 
 
 def requirement_edit(request, pk):
@@ -122,7 +153,7 @@ def testcase_create(request, pk):
 def testcase_detail(request, pk):
     tc = get_object_or_404(TestCase, pk=pk)
     return render(request, "tracker/testcase_detail.html", {"testcase": tc, "steps": tc.steps.all(),
-                                                             "runs": tc.runs.select_related("sprint").order_by("-id")})
+                                                             "runs": tc.runs.select_related("sprint")})
 
 
 def testcase_edit(request, pk):
@@ -193,15 +224,50 @@ def sprint_edit(request, pk):
                       redirect_fn=lambda o: redirect("sprint_detail", pk=o.pk), extra={"project": sprint.project})
 
 
+def _build_board(sprint):
+    """Sprint board verisi: her gereksinim için bu sprintteki en son test sonuçları ve özet."""
+    latest = {}
+    for run in sprint.runs.order_by("id"):  # sonraki çalıştırma öncekinin üzerine yazar
+        latest[run.testcase_id] = run
+    board = []
+    summary = {"verified": 0, "failed": 0, "waiting": 0, "passed": 0, "failed_tests": 0, "not_run": 0}
+    for req in sprint.requirements.select_related("epic").prefetch_related("test_cases"):
+        items = []
+        for tc in req.test_cases.all():
+            run = latest.get(tc.pk)
+            status = run.status if run else "not_run"
+            summary["failed_tests" if status == "failed" else status] += 1
+            items.append({"testcase": tc, "run": run, "status": status})
+        sprint_status = derive_requirement_status([i["status"] for i in items])
+        summary[sprint_status] += 1
+        board.append({"requirement": req, "items": items, "sprint_status": sprint_status})
+    total = len(board)
+    summary["total"] = total
+    summary["percent"] = round(100 * summary["verified"] / total) if total else 0
+    return board, summary
+
+
 def sprint_board(request, pk):
     sprint = get_object_or_404(Sprint, pk=pk)
-    runs = {r.testcase_id: r for r in sprint.runs.order_by("id")}
-    board = []
-    for req in sprint.requirements.prefetch_related("test_cases"):
-        items = [{"testcase": tc, "run": runs.get(tc.pk),
-                  "status": runs[tc.pk].status if tc.pk in runs else "not_run"} for tc in req.test_cases.all()]
-        board.append({"requirement": req, "items": items})
-    return render(request, "tracker/sprint_board.html", {"sprint": sprint, "board": board})
+    board, summary = _build_board(sprint)
+    ctx = {"sprint": sprint, "board": board, "summary": summary}
+    if request.GET.get("partial"):
+        # Canlı board: sayfa bu parçayı birkaç saniyede bir yeniden çeker.
+        return render(request, "tracker/_board.html", ctx)
+    return render(request, "tracker/sprint_board.html", ctx)
+
+
+@require_POST
+def sprint_set_status(request, pk):
+    sprint = get_object_or_404(Sprint, pk=pk)
+    new_status = request.POST.get("status")
+    if new_status not in dict(Sprint.STATUS_CHOICES):
+        messages.error(request, "Geçersiz sprint durumu.")
+    else:
+        sprint.status = new_status
+        sprint.save(update_fields=["status"])
+        messages.success(request, f"Sprint durumu: {sprint.get_status_display()}")
+    return redirect("sprint_detail", pk=pk)
 
 
 @require_POST
@@ -221,61 +287,37 @@ def sprint_remove_requirement(request, pk, req_pk):
 
 
 # ---- Test execution ----
-# def testrun_execute(request, sprint_pk, tc_pk):
-#     sprint = get_object_or_404(Sprint, pk=sprint_pk)
-#     tc = get_object_or_404(TestCase, pk=tc_pk)
-#     run, _ = TestRun.objects.get_or_create(testcase=tc, sprint=sprint)
-#     steps = list(tc.steps.all())
-#     if request.method == "POST":
-#         for step in steps:
-#             status = request.POST.get(f"step_{step.pk}")
-#             notes = request.POST.get(f"notes_{step.pk}", "")
-#             if status in ("passed", "failed"):
-#                 TestStepResult.objects.update_or_create(
-#                     testrun=run, teststep=step, defaults={"status": status, "notes": notes})
-#         run.notes = request.POST.get("run_notes", "")
-#         run.save(update_fields=["notes"])
-#         run.refresh_status()
-#         messages.success(request, f"Test çalıştırması kaydedildi: {run.get_status_display()}")
-#         return redirect("sprint_board", pk=sprint.pk)
-#     results = {r.teststep_id: r for r in run.step_results.all()}
-#     rows = [{"step": s, "result": results.get(s.pk)} for s in steps]
-#     return render(request, "tracker/testrun_execute.html", {"sprint": sprint, "testcase": tc, "run": run, "rows": rows})
-
-# testrun_execute yenilenmesi
-
 def testrun_execute(request, sprint_pk, tc_pk):
+    """Her kayıt yeni bir TestRun oluşturur; böylece çalıştırma geçmişi korunur."""
     sprint = get_object_or_404(Sprint, pk=sprint_pk)
-    tc = get_object_or_404(TestCase, pk=tc_pk)
+    tc = get_object_or_404(TestCase.objects.select_related("requirement__epic"), pk=tc_pk)
+    if tc.requirement.epic.project_id != sprint.project_id:
+        raise Http404("Test case bu sprintin projesine ait değil.")
     steps = list(tc.steps.all())
+    previous = tc.runs.filter(sprint=sprint).first()
 
     if request.method == "POST":
-        run = TestRun.objects.create(
-            testcase=tc,
-            sprint=sprint,
-            notes=request.POST.get("run_notes", ""),
-        )
-
+        if not steps:
+            messages.error(request, "Adımı olmayan bir test çalıştırılamaz. Önce adım ekleyin.")
+            return redirect("testcase_detail", pk=tc.pk)
+        run = TestRun.objects.create(testcase=tc, sprint=sprint, notes=request.POST.get("run_notes", ""))
         for step in steps:
             status = request.POST.get(f"step_{step.pk}")
-            notes = request.POST.get(f"notes_{step.pk}", "")
-
             if status in ("passed", "failed"):
-                TestStepResult.objects.create(
-                    testrun=run,
-                    teststep=step,
-                    status=status,
-                    notes=notes,
-                )
-
+                TestStepResult.objects.create(testrun=run, teststep=step, status=status,
+                                              notes=request.POST.get(f"notes_{step.pk}", ""))
         run.refresh_status()
         messages.success(request, f"Test çalıştırması kaydedildi: {run.get_status_display()}")
         return redirect("sprint_board", pk=sprint.pk)
 
-    rows = [{"step": step, "result": None} for step in steps]
     return render(request, "tracker/testrun_execute.html", {
-        "sprint": sprint,
-        "testcase": tc,
-        "run": None,
-        "rows": rows,
+        "sprint": sprint, "testcase": tc, "previous": previous,
+        "rows": [{"step": step} for step in steps],
     })
+
+
+def testrun_detail(request, pk):
+    run = get_object_or_404(TestRun.objects.select_related("testcase", "sprint"), pk=pk)
+    results = {r.teststep_id: r for r in run.step_results.all()}
+    rows = [{"step": s, "result": results.get(s.pk)} for s in run.testcase.steps.all()]
+    return render(request, "tracker/testrun_detail.html", {"run": run, "rows": rows})

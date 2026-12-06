@@ -19,5 +19,12 @@
       <button class="btn btn-sm btn-outline-danger" onclick="return confirm('Silinsin mi?')"><i class="bi bi-trash"></i></button></form></td></tr>
   {% empty %}<tr><td colspan="4" class="text-muted">Adım yok.</td></tr>{% endfor %}</tbody>
 </table>
-{% if runs %}<h5 class="mt-4">Çalıştırmalar</h5><ul>{% for r in runs %}<li>{{ r.sprint.name }}: {% include "tracker/_status.html" with s=r.status label=r.get_status_display %}</li>{% endfor %}</ul>{% endif %}
+<h5 class="mt-4">Çalıştırma Geçmişi</h5>
+<table class="table table-sm bg-white">
+  <thead><tr><th>#</th><th>Tarih</th><th>Sprint</th><th>Sonuç</th><th>Not</th></tr></thead>
+  <tbody>{% for r in runs %}<tr><td><a href="{% url 'testrun_detail' r.pk %}">#{{ r.pk }}</a></td><td>{{ r.executed_at|date:"d.m.Y H:i" }}</td>
+    <td><a href="{% url 'sprint_board' r.sprint.pk %}">{{ r.sprint.name }}</a></td>
+    <td>{% include "tracker/_status.html" with s=r.status label=r.get_status_display %}</td><td class="small">{{ r.notes|truncatechars:60 }}</td></tr>
+  {% empty %}<tr><td colspan="5" class="text-muted">Henüz çalıştırılmadı.</td></tr>{% endfor %}</tbody>
+</table>
 {% endblock %}

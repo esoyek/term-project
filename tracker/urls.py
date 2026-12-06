@@ -9,6 +9,7 @@ urlpatterns = [
     path("projects/<int:pk>/", views.project_detail, name="project_detail"),
     path("projects/<int:pk>/edit/", views.project_edit, name="project_edit"),
     path("projects/<int:pk>/archive/", views.project_archive, name="project_archive"),
+    path("projects/<int:pk>/requirements/", views.project_requirements, name="project_requirements"),
     path("projects/<int:pk>/epics/new/", views.epic_create, name="epic_create"),
     path("projects/<int:pk>/sprints/new/", views.sprint_create, name="sprint_create"),
     path("epics/<int:pk>/", views.epic_detail, name="epic_detail"),
@@ -26,8 +27,10 @@ urlpatterns = [
     path("sprints/<int:pk>/", views.sprint_detail, name="sprint_detail"),
     path("sprints/<int:pk>/edit/", views.sprint_edit, name="sprint_edit"),
     path("sprints/<int:pk>/board/", views.sprint_board, name="sprint_board"),
+    path("sprints/<int:pk>/status/", views.sprint_set_status, name="sprint_set_status"),
     path("sprints/<int:pk>/add-requirement/", views.sprint_add_requirement, name="sprint_add_requirement"),
     path("sprints/<int:pk>/requirements/<int:req_pk>/remove/", views.sprint_remove_requirement,
          name="sprint_remove_requirement"),
     path("sprints/<int:sprint_pk>/execute/<int:tc_pk>/", views.testrun_execute, name="testrun_execute"),
+    path("runs/<int:pk>/", views.testrun_detail, name="testrun_detail"),
 ]

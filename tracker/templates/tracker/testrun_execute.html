@@ -1,20 +1,29 @@
 {% extends "tracker/base.html" %}
+{% block title %}Çalıştır · {{ testcase.title }}{% endblock %}
 {% block content %}
 <nav class="mb-2"><a href="{% url 'sprint_board' sprint.pk %}">&larr; Sprint Board</a></nav>
 <h2>Çalıştır: {{ testcase.title }}</h2>
-<p class="text-muted">Sprint: {{ sprint.name }}</p>
+<p class="text-muted">Sprint: {{ sprint.name }} · Gereksinim: {{ testcase.requirement.title }}</p>
+{% if previous %}<div class="alert alert-light border">Bu sprintteki son çalıştırma:
+  <a href="{% url 'testrun_detail' previous.pk %}">#{{ previous.pk }}</a>
+  {% include "tracker/_status.html" with s=previous.status label=previous.get_status_display %} ({{ previous.executed_at|date:"d.m.Y H:i" }}).
+  Kaydettiğinizde yeni bir çalıştırma oluşur; eskisi geçmişte kalır.</div>{% endif %}
+{% if rows %}
 <form method="post">{% csrf_token %}
 <table class="table bg-white">
   <thead><tr><th>#</th><th>Adım</th><th>Beklenen</th><th>Sonuç</th><th>Notlar</th></tr></thead>
   <tbody>{% for row in rows %}<tr><td>{{ row.step.order }}</td><td>{{ row.step.description }}</td><td>{{ row.step.expected_result }}</td>
-    <td><div class="form-check"><input class="form-check-input" type="radio" name="step_{{ row.step.pk }}" value="passed" id="p{{ row.step.pk }}" {% if row.result.status == 'passed' %}checked{% endif %}>
+    <td><div class="form-check"><input class="form-check-input" type="radio" name="step_{{ row.step.pk }}" value="passed" id="p{{ row.step.pk }}">
       <label class="form-check-label text-success" for="p{{ row.step.pk }}">Passed</label></div>
-      <div class="form-check"><input class="form-check-input" type="radio" name="step_{{ row.step.pk }}" value="failed" id="f{{ row.step.pk }}" {% if row.result.status == 'failed' %}checked{% endif %}>
+      <div class="form-check"><input class="form-check-input" type="radio" name="step_{{ row.step.pk }}" value="failed" id="f{{ row.step.pk }}">
       <label class="form-check-label text-danger" for="f{{ row.step.pk }}">Failed</label></div></td>
-    <td><textarea name="notes_{{ row.step.pk }}" class="form-control" rows="2">{{ row.result.notes }}</textarea></td></tr>
-  {% empty %}<tr><td colspan="5" class="text-muted">Bu test case'in adımı yok.</td></tr>{% endfor %}</tbody>
+    <td><textarea name="notes_{{ row.step.pk }}" class="form-control" rows="2"></textarea></td></tr>
+  {% endfor %}</tbody>
 </table>
-<div class="mb-3"><label class="form-label">Genel Notlar</label><textarea name="run_notes" class="form-control" rows="2">{{ run.notes }}</textarea></div>
+<div class="mb-3"><label class="form-label">Genel Notlar</label><textarea name="run_notes" class="form-control" rows="2"></textarea></div>
 <button class="btn btn-primary"><i class="bi bi-save"></i> Kaydet</button>
 </form>
+{% else %}
+<div class="alert alert-warning">Bu test case'in adımı yok. <a href="{% url 'step_add' testcase.pk %}">Adım ekleyin</a>.</div>
+{% endif %}
 {% endblock %}
