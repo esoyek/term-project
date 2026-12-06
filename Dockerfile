@@ -20,11 +20,12 @@ RUN apt-get update \
 RUN groupadd --gid 10001 app && useradd --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app
 
 COPY requirements.txt .
-# İmajdaki pip'in kendisi de taranıyor; açıkları kapatılmış sürüme sabitle.
-# setuptools/wheel taban imajla gelir ama çalışma anında kullanılmaz: kaldırılır (VibeHub image-scan).
+# Bağımlılıklar kurulduktan sonra pip imajdan kaldırılır: çalışma anında gerekmez ve pip kendi
+# içinde setuptools 70.3.0 (pkg_resources) taşır, VibeHub image-scan bunu HIGH açık olarak işaretler.
 RUN pip install pip==26.3 \
     && pip install -r requirements.txt \
-    && pip uninstall -y setuptools wheel
+    && pip uninstall -y pip \
+    && rm -f /usr/local/lib/python3.12/ensurepip/_bundled/*.whl
 
 # Kod root'a ait kalır; uygulama kullanıcısı onu değiştiremez (salt okunur dosya sistemi ile uyumlu).
 COPY . .
