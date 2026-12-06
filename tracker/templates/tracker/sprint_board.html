@@ -1,23 +1,29 @@
 {% extends "tracker/base.html" %}
+{% block title %}Board · {{ sprint.name }}{% endblock %}
 {% block content %}
 <nav class="mb-2"><a href="{% url 'sprint_detail' sprint.pk %}">&larr; {{ sprint.name }}</a></nav>
-<h2 class="mb-3">Sprint Board: {{ sprint.name }}</h2>
-<div class="row g-3">
-{% for col in board %}
-  <div class="col-md-4">
-    <div class="card shadow-sm">
-      <div class="card-header d-flex justify-content-between"><strong>{{ col.requirement.title }}</strong>
-        {% include "tracker/_status.html" with s=col.requirement.status label=col.requirement.get_status_display %}</div>
-      <ul class="list-group list-group-flush">
-      {% for item in col.items %}
-        <li class="list-group-item d-flex justify-content-between align-items-center {% if item.status == 'passed' %}list-group-item-success{% elif item.status == 'failed' %}list-group-item-danger{% else %}list-group-item-secondary{% endif %}">
-          <span>{{ item.testcase.title }}</span>
-          <a href="{% url 'testrun_execute' sprint.pk item.testcase.pk %}" class="btn btn-sm btn-dark"><i class="bi bi-play-fill"></i> Çalıştır</a>
-        </li>
-      {% empty %}<li class="list-group-item text-muted">Test case yok.</li>{% endfor %}
-      </ul>
-    </div>
-  </div>
-{% empty %}<p class="text-muted">Sprint'e gereksinim eklenmemiş.</p>{% endfor %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h2>Sprint Board: {{ sprint.name }} {% include "tracker/_status.html" with s=sprint.status label=sprint.get_status_display %}</h2>
+  <span class="text-muted small"><i class="bi bi-broadcast"></i> Canlı · son güncelleme <span id="board-updated">{% now "H:i:s" %}</span></span>
 </div>
+<div id="board" data-url="{% url 'sprint_board' sprint.pk %}?partial=1">
+  {% include "tracker/_board.html" %}
+</div>
+<script>
+// Canlı durum: board parçasını 5 saniyede bir sunucudan yeniden çek.
+(function () {
+  const el = document.getElementById("board");
+  async function refresh() {
+    if (document.hidden) return;
+    try {
+      const resp = await fetch(el.dataset.url, {headers: {"X-Requested-With": "fetch"}});
+      if (resp.ok) {
+        el.innerHTML = await resp.text();
+        document.getElementById("board-updated").textContent = new Date().toLocaleTimeString("tr-TR");
+      }
+    } catch (e) { /* ağ hatası: bir sonraki turda tekrar dene */ }
+  }
+  setInterval(refresh, 5000);
+})();
+</script>
 {% endblock %}

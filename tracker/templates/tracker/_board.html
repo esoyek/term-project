@@ -1,0 +1,34 @@
+<div class="card card-body shadow-sm mb-3">
+  <div class="d-flex flex-wrap gap-3 align-items-center">
+    <strong>{{ summary.verified }}/{{ summary.total }} gereksinim doğrulandı</strong>
+    <span class="badge bg-success">Verified: {{ summary.verified }}</span>
+    <span class="badge bg-danger">Failed: {{ summary.failed }}</span>
+    <span class="badge bg-warning text-dark">Waiting: {{ summary.waiting }}</span>
+    <span class="text-muted small ms-auto">Testler — geçti: {{ summary.passed }}, kaldı: {{ summary.failed_tests }}, koşulmadı: {{ summary.not_run }}</span>
+  </div>
+  <div class="progress mt-2" role="progressbar" aria-valuenow="{{ summary.percent }}" aria-valuemin="0" aria-valuemax="100">
+    <div class="progress-bar bg-success" style="width: {{ summary.percent }}%">{{ summary.percent }}%</div>
+  </div>
+</div>
+<div class="row g-3">
+{% for col in board %}
+  <div class="col-md-4">
+    <div class="card shadow-sm h-100 border-{% if col.sprint_status == 'verified' %}success{% elif col.sprint_status == 'failed' %}danger{% else %}warning{% endif %}">
+      <div class="card-header d-flex justify-content-between align-items-start gap-2">
+        <div><a href="{% url 'requirement_detail' col.requirement.pk %}" class="fw-bold text-decoration-none">{{ col.requirement.title }}</a>
+          <div class="small text-muted">{{ col.requirement.epic.name }}</div></div>
+        {% include "tracker/_status.html" with s=col.sprint_status %}
+      </div>
+      <ul class="list-group list-group-flush">
+      {% for item in col.items %}
+        <li class="list-group-item d-flex justify-content-between align-items-center {% if item.status == 'passed' %}list-group-item-success{% elif item.status == 'failed' %}list-group-item-danger{% else %}list-group-item-secondary{% endif %}">
+          <span>{{ item.testcase.title }}
+            {% if item.run %}<a href="{% url 'testrun_detail' item.run.pk %}" class="small d-block">{{ item.run.get_status_display }} · {{ item.run.executed_at|date:"d.m H:i" }}</a>{% else %}<span class="small d-block text-muted">Not run</span>{% endif %}</span>
+          <a href="{% url 'testrun_execute' sprint.pk item.testcase.pk %}" class="btn btn-sm btn-dark"><i class="bi bi-play-fill"></i> Çalıştır</a>
+        </li>
+      {% empty %}<li class="list-group-item text-muted">Test case yok.</li>{% endfor %}
+      </ul>
+    </div>
+  </div>
+{% empty %}<p class="text-muted">Sprint'e gereksinim eklenmemiş.</p>{% endfor %}
+</div>

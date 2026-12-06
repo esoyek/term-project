@@ -1,4 +1,7 @@
 from django.db import models
+from django.utils import timezone
+
+from .status import derive_requirement_status, derive_run_status
 
 
 class Project(models.Model):
@@ -35,20 +38,12 @@ class Requirement(models.Model):
     def __str__(self):
         return self.title
 
+    def latest_runs(self):
+        """Her test case için en son çalıştırma (yoksa None)."""
+        return [(tc, tc.runs.order_by("-id").first()) for tc in self.test_cases.all()]
+
     def compute_status(self):
-        """failed if any latest run failed; waiting if any missing/not_run; verified if all passed."""
-        test_cases = list(self.test_cases.all())
-        if not test_cases:
-            return "waiting"
-        statuses = []
-        for tc in test_cases:
-            last_run = tc.runs.order_by("-id").first()
-            statuses.append(last_run.status if last_run else "not_run")
-        if "failed" in statuses:
-            return "failed"
-        if any(s != "passed" for s in statuses):
-            return "waiting"
-        return "verified"
+        return derive_requirement_status([run.status if run else "not_run" for _, run in self.latest_runs()])
 
     def refresh_status(self):
         self.status = self.compute_status()
@@ -57,6 +52,7 @@ class Requirement(models.Model):
 
 
 class TestCase(models.Model):
+
     requirement = models.ForeignKey(Requirement, on_delete=models.CASCADE, related_name="test_cases")
     title = models.CharField(max_length=200)
     description = models.TextField(blank=True)
@@ -116,18 +112,19 @@ class TestRun(models.Model):
     sprint = models.ForeignKey(Sprint, on_delete=models.CASCADE, related_name="runs")
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="not_run")
     notes = models.TextField(blank=True)
+    executed_at = models.DateTimeField(default=timezone.now)
 
-    # class Meta:     bunlar silinmeli
-    #     unique_together = ("testcase", "sprint")
+    class Meta:
+        # Her çalıştırma ayrı bir kayıttır (geçmiş tutulur); en yenisi en üstte.
+        ordering = ["-executed_at", "-id"]
+
+    def __str__(self):
+        return f"{self.testcase} @ {self.sprint} ({self.status})"
 
     def compute_status(self):
-        steps = list(self.testcase.steps.all())
+        step_ids = list(self.testcase.steps.values_list("id", flat=True))
         results = {r.teststep_id: r.status for r in self.step_results.all()}
-        if any(s == "failed" for s in results.values()):
-            return "failed"
-        if not steps or any(step.id not in results for step in steps):
-            return "not_run"
-        return "passed"
+        return derive_run_status(step_ids, results)
 
     def refresh_status(self):
         self.status = self.compute_status()

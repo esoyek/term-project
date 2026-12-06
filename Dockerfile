@@ -1,22 +1,31 @@
-FROM python:3.11-slim
+# Taban imaj tam sürümle sabitlenmiştir (latest / 3.x gibi kayan etiket yok).
+FROM python:3.12.16-slim-bookworm
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PORT=8000
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PORT=8000 \
+    WEB_CONCURRENCY=2
 
 WORKDIR /app
 
-RUN useradd --create-home --shell /bin/bash appuser
+# Sabit UID/GID ile root olmayan kullanıcı (Kubernetes runAsNonRoot için sayısal UID gerekir).
+RUN groupadd --gid 10001 app && useradd --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app
 
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install -r requirements.txt
 
+# Kod root'a ait kalır; uygulama kullanıcısı onu değiştiremez (salt okunur dosya sistemi ile uyumlu).
 COPY . .
-RUN SECRET_KEY=build-only python manage.py collectstatic --noinput \
-    && chown -R appuser:appuser /app
+RUN DEBUG=False SECRET_KEY=build-only-not-secret python manage.py collectstatic --noinput
 
-USER appuser
+USER 10001
 
 EXPOSE 8000
 
-CMD ["sh", "-c", "python manage.py migrate --noinput && gunicorn config.wsgi:application --bind 0.0.0.0:${PORT} --workers 2"]
+HEALTHCHECK --interval=30s --timeout=3s --start-period=20s --retries=3 \
+    CMD python -c "import os,urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\",\"8000\")}/health/', timeout=2)" || exit 1
+
+# Uygulama durumsuzdur: tüm veri DATABASE_URL ile verilen VibeHub veritabanındadır.
+CMD ["sh", "-c", "python manage.py migrate --noinput && exec gunicorn config.wsgi:application --bind 0.0.0.0:${PORT} --workers ${WEB_CONCURRENCY} --timeout 30 --access-logfile -"]

@@ -1,6 +1,12 @@
 .git
+.github
 .env
-db.sqlite3
+*.sqlite3
 __pycache__
+*.pyc
 venv
 .venv
+.venv*
+staticfiles
+*.md
+docker-compose.yml
