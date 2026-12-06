@@ -1,5 +1,6 @@
 # Taban imaj tam sürümle sabitlenmiştir (latest / 3.x gibi kayan etiket yok).
-FROM python:3.12.16-slim-bookworm
+# Debian 13 (trixie): güncel kararlı sürüm, bookworm'dan daha yeni güvenlik yamaları.
+FROM python:3.12.16-slim-trixie
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -10,11 +11,18 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+# İşletim sistemi paketlerindeki, düzeltmesi yayınlanmış açıkları kapat (VibeHub image-scan).
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
+
 # Sabit UID/GID ile root olmayan kullanıcı (Kubernetes runAsNonRoot için sayısal UID gerekir).
 RUN groupadd --gid 10001 app && useradd --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app
 
 COPY requirements.txt .
-RUN pip install -r requirements.txt
+# İmajdaki pip'in kendisi de taranıyor; açıkları kapatılmış sürüme sabitle.
+RUN pip install pip==26.3 \
+    && pip install -r requirements.txt
 
 # Kod root'a ait kalır; uygulama kullanıcısı onu değiştiremez (salt okunur dosya sistemi ile uyumlu).
 COPY . .
