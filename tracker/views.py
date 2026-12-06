@@ -11,8 +11,13 @@ from .models import (Epic, Project, Requirement, Sprint, SprintRequirement, Test
 from .status import derive_requirement_status
 
 
+def liveness(request):
+    """Liveness (/healthz): süreç ayakta mı? Veritabanına bakmaz; DB kesintisinde pod yeniden başlatılmasın."""
+    return JsonResponse({"status": "ok"})
+
+
 def health(request):
-    """Liveness/readiness: uygulama ayakta ve veritabanına ulaşabiliyor mu?"""
+    """Readiness (/readyz, /health/): uygulama ayakta ve veritabanına ulaşabiliyor mu?"""
     try:
         with connection.cursor() as cursor:
             cursor.execute("SELECT 1")

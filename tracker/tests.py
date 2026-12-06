@@ -189,6 +189,11 @@ class FeatureTests(BaseSetup):
         resp = self.client.get("/health/", HTTP_HOST="10.1.2.3")
         self.assertEqual(resp.status_code, 200)
 
+    def test_vibehub_probe_paths(self):
+        for path in ("/healthz", "/readyz"):
+            resp = self.client.get(path, HTTP_HOST="10.1.2.3")
+            self.assertEqual(resp.status_code, 200, path)
+
     def test_archive_toggle(self):
         url = reverse("project_archive", args=[self.project.pk])
         self.client.post(url)

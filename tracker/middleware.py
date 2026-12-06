@@ -1,8 +1,10 @@
-from .views import health
+from .views import health, liveness
+
+PROBES = {"/healthz": liveness, "/readyz": health, "/health/": health}
 
 
 class HealthCheckMiddleware:
-    """/health/ isteğini ALLOWED_HOSTS kontrolünden önce yanıtlar.
+    """Sağlık kontrolü isteklerini (/healthz, /readyz, /health/) ALLOWED_HOSTS kontrolünden önce yanıtlar.
 
     Kubernetes probları Host başlığına pod IP'sini yazar; bu IP ALLOWED_HOSTS'ta olmadığı
     için Django normalde 400 döner ve pod sağlıksız sayılır. Bu yüzden middleware zincirinin
@@ -13,6 +15,7 @@ class HealthCheckMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
-        if request.path == "/health/":
-            return health(request)
+        probe = PROBES.get(request.path)
+        if probe:
+            return probe(request)
         return self.get_response(request)

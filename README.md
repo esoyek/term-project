@@ -39,7 +39,7 @@ python manage.py migrate
 python manage.py runserver
 ```
 
-`DATABASE_URL` boşsa SQLite kullanılır. Uygulama: http://127.0.0.1:8000, sağlık kontrolü: `/health/`.
+`DATABASE_URL` boşsa SQLite kullanılır. Uygulama: http://127.0.0.1:8000. Sağlık kontrolleri: `/healthz` (liveness), `/readyz` (readiness, veritabanını da kontrol eder), `/health/` (readyz ile aynı).
 
 ### Docker ile (PostgreSQL dahil)
 
@@ -88,7 +88,7 @@ Not: HTTPS yönlendirmesi ve HSTS, VibeHub ingress katmanında yapılır; uygula
 1. VibeHub'da projeyi açın; ortam değişkenlerini (yukarıdaki tablo) secret / configmap olarak girin.
 2. Veritabanını bağlayın ve `DATABASE_URL`'i verin.
 3. Bu depodan build alın ve release yayınlayın. Konteyner açılışta `migrate` çalıştırır, sonra 8000 portunda gunicorn'u başlatır.
-4. Sağlık kontrolü yolu: `/health/`.
+4. Sağlık kontrolü yolları: liveness `/healthz`, readiness `/readyz` (VibeHub varsayılanları).
 5. "Packages" sayfasındaki güvenlik bulgularını kapatın (özellikle critical / high).
 
 ## Demo senaryosu

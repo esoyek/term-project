@@ -5,6 +5,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read  # gitleaks, private repoda PR commit'lerini okumak için
 
 jobs:
   test:
