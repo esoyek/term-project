@@ -1,0 +1,23 @@
+{% extends "tracker/base.html" %}
+{% block content %}
+<nav class="mb-2"><a href="{% url 'sprint_detail' sprint.pk %}">&larr; {{ sprint.name }}</a></nav>
+<h2 class="mb-3">Sprint Board: {{ sprint.name }}</h2>
+<div class="row g-3">
+{% for col in board %}
+  <div class="col-md-4">
+    <div class="card shadow-sm">
+      <div class="card-header d-flex justify-content-between"><strong>{{ col.requirement.title }}</strong>
+        {% include "tracker/_status.html" with s=col.requirement.status label=col.requirement.get_status_display %}</div>
+      <ul class="list-group list-group-flush">
+      {% for item in col.items %}
+        <li class="list-group-item d-flex justify-content-between align-items-center {% if item.status == 'passed' %}list-group-item-success{% elif item.status == 'failed' %}list-group-item-danger{% else %}list-group-item-secondary{% endif %}">
+          <span>{{ item.testcase.title }}</span>
+          <a href="{% url 'testrun_execute' sprint.pk item.testcase.pk %}" class="btn btn-sm btn-dark"><i class="bi bi-play-fill"></i> Çalıştır</a>
+        </li>
+      {% empty %}<li class="list-group-item text-muted">Test case yok.</li>{% endfor %}
+      </ul>
+    </div>
+  </div>
+{% empty %}<p class="text-muted">Sprint'e gereksinim eklenmemiş.</p>{% endfor %}
+</div>
+{% endblock %}

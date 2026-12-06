@@ -1,0 +1,23 @@
+{% extends "tracker/base.html" %}
+{% block content %}
+<nav class="mb-2"><a href="{% url 'requirement_detail' testcase.requirement.pk %}">&larr; {{ testcase.requirement.title }}</a></nav>
+<div class="d-flex justify-content-between align-items-center">
+  <h2>{{ testcase.title }}</h2>
+  <div>
+    <a href="{% url 'testcase_edit' testcase.pk %}" class="btn btn-outline-primary"><i class="bi bi-pencil"></i> Düzenle</a>
+    <form method="post" action="{% url 'testcase_copy' testcase.pk %}" class="d-inline">{% csrf_token %}
+      <button class="btn btn-outline-secondary"><i class="bi bi-files"></i> Kopyala</button></form>
+    <a href="{% url 'step_add' testcase.pk %}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Adım Ekle</a>
+  </div>
+</div>
+<p class="text-muted">{{ testcase.description }}</p>
+<table class="table bg-white">
+  <thead><tr><th>#</th><th>Açıklama</th><th>Beklenen Sonuç</th><th>Aksiyonlar</th></tr></thead>
+  <tbody>{% for s in steps %}<tr><td>{{ s.order }}</td><td>{{ s.description }}</td><td>{{ s.expected_result }}</td>
+    <td><a href="{% url 'step_edit' s.pk %}" class="btn btn-sm btn-outline-primary"><i class="bi bi-pencil"></i></a>
+    <form method="post" action="{% url 'step_delete' s.pk %}" class="d-inline">{% csrf_token %}
+      <button class="btn btn-sm btn-outline-danger" onclick="return confirm('Silinsin mi?')"><i class="bi bi-trash"></i></button></form></td></tr>
+  {% empty %}<tr><td colspan="4" class="text-muted">Adım yok.</td></tr>{% endfor %}</tbody>
+</table>
+{% if runs %}<h5 class="mt-4">Çalıştırmalar</h5><ul>{% for r in runs %}<li>{{ r.sprint.name }}: {% include "tracker/_status.html" with s=r.status label=r.get_status_display %}</li>{% endfor %}</ul>{% endif %}
+{% endblock %}

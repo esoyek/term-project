@@ -1,0 +1,155 @@
+from datetime import date
+
+from django.test import TestCase as DjangoTestCase
+from django.urls import reverse
+
+from .models import (Epic, Project, Requirement, Sprint, TestCase, TestRun, TestStep,
+                     TestStepResult)
+
+
+class BaseSetup(DjangoTestCase):
+    def setUp(self):
+        self.project = Project.objects.create(name="Demo", description="d")
+        self.epic = Epic.objects.create(project=self.project, name="Login")
+        self.req = Requirement.objects.create(epic=self.epic, title="Kullanıcı giriş yapabilmeli")
+        self.sprint = Sprint.objects.create(project=self.project, name="S1",
+                                            start_date=date(2026, 1, 1), end_date=date(2026, 1, 14))
+        self.tc = TestCase.objects.create(requirement=self.req, title="Geçerli giriş")
+        self.s1 = TestStep.objects.create(testcase=self.tc, order=1, description="Aç", expected_result="Açılır")
+        self.s2 = TestStep.objects.create(testcase=self.tc, order=2, description="Gir", expected_result="Girer")
+        self.run = TestRun.objects.create(testcase=self.tc, sprint=self.sprint)
+
+    def result(self, step, status, run=None):
+        TestStepResult.objects.create(testrun=run or self.run, teststep=step, status=status)
+
+
+class TestRunStatusTests(BaseSetup):
+    def test_all_steps_passed(self):
+        self.result(self.s1, "passed")
+        self.result(self.s2, "passed")
+        self.assertEqual(self.run.refresh_status(), "passed")
+
+    def test_any_step_failed(self):
+        self.result(self.s1, "passed")
+        self.result(self.s2, "failed")
+        self.assertEqual(self.run.refresh_status(), "failed")
+
+    def test_missing_step_result(self):
+        self.result(self.s1, "passed")
+        self.assertEqual(self.run.refresh_status(), "not_run")
+
+    def test_no_results(self):
+        self.assertEqual(self.run.refresh_status(), "not_run")
+
+
+class RequirementStatusTests(BaseSetup):
+    def test_all_tests_passed_verified(self):
+        self.result(self.s1, "passed")
+        self.result(self.s2, "passed")
+        self.run.refresh_status()
+        self.req.refresh_from_db()
+        self.assertEqual(self.req.status, "verified")
+
+    def test_any_test_failed(self):
+        tc2 = TestCase.objects.create(requirement=self.req, title="Hatalı giriş")
+        st = TestStep.objects.create(testcase=tc2, order=1, description="x")
+        run2 = TestRun.objects.create(testcase=tc2, sprint=self.sprint)
+        self.result(self.s1, "passed")
+        self.result(self.s2, "passed")
+        self.run.refresh_status()
+        self.result(st, "failed", run=run2)
+        run2.refresh_status()
+        self.req.refresh_from_db()
+        self.assertEqual(self.req.status, "failed")
+
+    def test_no_runs_waiting(self):
+        self.run.delete()
+        self.assertEqual(self.req.refresh_status(), "waiting")
+
+
+class ProjectModelTests(DjangoTestCase):
+    def test_create_project(self):
+        p = Project.objects.create(name="Yeni")
+        self.assertEqual(p.status, "active")
+        self.assertEqual(str(p), "Yeni")
+
+
+class TestCaseCopyTests(BaseSetup):
+    def test_copy(self):
+        new_tc = self.tc.copy()
+        self.assertNotEqual(new_tc.pk, self.tc.pk)
+        self.assertEqual(new_tc.requirement, self.req)
+        self.assertEqual(new_tc.steps.count(), 2)
+        self.assertEqual(list(new_tc.steps.values_list("order", flat=True)), [1, 2])
+
+    def test_copy_view(self):
+        resp = self.client.post(reverse("testcase_copy", args=[self.tc.pk]))
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(TestCase.objects.count(), 2)
+
+
+class ViewTests(BaseSetup):
+    def test_health(self):
+        self.assertJSONEqual(self.client.get("/health/").content, {"status": "ok"})
+
+    def test_pages_render(self):
+        urls = [reverse("project_list"), reverse("project_detail", args=[self.project.pk]),
+                reverse("epic_detail", args=[self.epic.pk]), reverse("requirement_detail", args=[self.req.pk]),
+                reverse("testcase_detail", args=[self.tc.pk]), reverse("sprint_detail", args=[self.sprint.pk]),
+                reverse("sprint_board", args=[self.sprint.pk]),
+                reverse("testrun_execute", args=[self.sprint.pk, self.tc.pk]),
+                reverse("project_create"), reverse("step_add", args=[self.tc.pk])]
+        for url in urls:
+            self.assertEqual(self.client.get(url).status_code, 200, url)
+
+    # def test_execute_post(self):
+    #     url = reverse("testrun_execute", args=[self.sprint.pk, self.tc.pk])
+    #     self.client.post(url, {f"step_{self.s1.pk}": "passed", f"step_{self.s2.pk}": "passed"})
+    #     self.run.refresh_from_db()
+    #     self.req.refresh_from_db()
+    #     self.assertEqual(self.run.status, "passed")
+    #     self.assertEqual(self.req.status, "verified")
+    # yeni testexecutepost
+
+    def test_execute_post(self):
+        url = reverse("testrun_execute", args=[self.sprint.pk, self.tc.pk])
+        self.client.post(url, {
+            f"step_{self.s1.pk}": "passed",
+            f"step_{self.s2.pk}": "passed",
+        })
+
+        latest_run = self.tc.runs.order_by("-id").first()
+        self.req.refresh_from_db()
+
+        self.assertNotEqual(latest_run.pk, self.run.pk)
+        self.assertEqual(latest_run.status, "passed")
+        self.assertEqual(self.req.status, "verified")
+
+    def test_execution_history(self):
+        url = reverse("testrun_execute", args=[self.sprint.pk, self.tc.pk])
+
+        # Sayfayı açmak yeni bir çalıştırma oluşturmamalı.
+        count_before = self.tc.runs.count()
+        self.client.get(url)
+        self.assertEqual(self.tc.runs.count(), count_before)
+
+        self.client.post(url, {
+            f"step_{self.s1.pk}": "passed",
+            f"step_{self.s2.pk}": "passed",
+        })
+        self.client.post(url, {
+            f"step_{self.s1.pk}": "failed",
+            f"step_{self.s2.pk}": "passed",
+        })
+
+        runs = list(self.tc.runs.order_by("-id"))
+        self.assertEqual(len(runs), count_before + 2)
+        self.assertEqual(runs[0].status, "failed")
+        self.assertEqual(runs[1].status, "passed")
+
+        self.req.refresh_from_db()
+        self.assertEqual(self.req.status, "failed")
+
+        self.sprint.requirements.add(self.req)
+        board = self.client.get(reverse("sprint_board", args=[self.sprint.pk]))
+        self.assertEqual(board.context["board"][0]["items"][0]["status"], "failed")

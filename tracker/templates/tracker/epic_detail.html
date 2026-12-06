@@ -1,0 +1,23 @@
+{% extends "tracker/base.html" %}
+{% block content %}
+<nav class="mb-2"><a href="{% url 'project_detail' epic.project.pk %}">&larr; {{ epic.project.name }}</a></nav>
+<div class="d-flex justify-content-between align-items-center">
+  <h2>{{ epic.name }} <small class="text-muted fs-6">Öncelik: {{ epic.get_priority_display }}</small></h2>
+  <div><a href="{% url 'epic_edit' epic.pk %}" class="btn btn-outline-primary"><i class="bi bi-pencil"></i> Düzenle</a>
+  <a href="{% url 'requirement_create' epic.pk %}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Yeni Gereksinim</a></div>
+</div>
+<p class="text-muted">{{ epic.description }}</p>
+<form method="get" class="row g-2 mb-3">
+  <div class="col-auto"><select name="type" class="form-select"><option value="">Tüm tipler</option>
+    {% for v, l in type_choices %}<option value="{{ v }}" {% if v == selected_type %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+  <div class="col-auto"><select name="status" class="form-select"><option value="">Tüm durumlar</option>
+    {% for v, l in status_choices %}<option value="{{ v }}" {% if v == selected_status %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+  <div class="col-auto"><button class="btn btn-outline-secondary"><i class="bi bi-funnel"></i> Filtrele</button></div>
+</form>
+<table class="table table-hover bg-white">
+  <thead><tr><th>Başlık</th><th>Tip</th><th>Durum</th><th>Test Case</th></tr></thead>
+  <tbody>{% for r in requirements %}<tr><td><a href="{% url 'requirement_detail' r.pk %}">{{ r.title }}</a></td><td>{{ r.get_req_type_display }}</td>
+  <td>{% include "tracker/_status.html" with s=r.status label=r.get_status_display %}</td><td>{{ r.test_cases.count }}</td></tr>
+  {% empty %}<tr><td colspan="4" class="text-muted">Gereksinim yok.</td></tr>{% endfor %}</tbody>
+</table>
+{% endblock %}

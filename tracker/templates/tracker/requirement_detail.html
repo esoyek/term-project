@@ -1,0 +1,19 @@
+{% extends "tracker/base.html" %}
+{% block content %}
+<nav class="mb-2"><a href="{% url 'epic_detail' requirement.epic.pk %}">&larr; {{ requirement.epic.name }}</a></nav>
+<div class="d-flex justify-content-between align-items-center">
+  <h2>{{ requirement.title }} {% include "tracker/_status.html" with s=requirement.status label=requirement.get_status_display %}</h2>
+  <a href="{% url 'requirement_edit' requirement.pk %}" class="btn btn-outline-primary"><i class="bi bi-pencil"></i> Düzenle</a>
+</div>
+<p><strong>Tip:</strong> {{ requirement.get_req_type_display }}</p>
+<p class="text-muted">{{ requirement.description }}</p>
+<h4>Kabul Kriterleri</h4>
+<p>{{ requirement.acceptance_criteria|default:"Henüz kabul kriteri eklenmemiş."|linebreaksbr }}</p>
+<div class="d-flex justify-content-between align-items-center mt-4"><h4>Test Case'ler</h4>
+  <a href="{% url 'testcase_create' requirement.pk %}" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> Yeni Test Case</a></div>
+<table class="table table-hover bg-white">
+  <thead><tr><th>Başlık</th><th>Adım Sayısı</th></tr></thead>
+  <tbody>{% for tc in test_cases %}<tr><td><a href="{% url 'testcase_detail' tc.pk %}">{{ tc.title }}</a></td><td>{{ tc.steps.count }}</td></tr>
+  {% empty %}<tr><td colspan="2" class="text-muted">Test case yok.</td></tr>{% endfor %}</tbody>
+</table>
+{% endblock %}
