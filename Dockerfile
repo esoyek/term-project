@@ -40,4 +40,4 @@ HEALTHCHECK --interval=30s --timeout=3s --start-period=20s --retries=3 \
 
 # Uygulama durumsuzdur: tüm veri DATABASE_URL ile verilen VibeHub veritabanındadır.
 # --no-control-socket: gunicorn'un yönetim soketi kullanılmıyor (ev dizini olmayan kullanıcıda hata da veriyordu).
-CMD ["sh", "-c", "python manage.py migrate --noinput && exec gunicorn config.wsgi:application --bind 0.0.0.0:${PORT} --workers ${WEB_CONCURRENCY} --timeout 30 --access-logfile - --no-control-socket"]
+CMD ["sh", "-c", "python manage.py migrate_safe && exec gunicorn config.wsgi:application --bind 0.0.0.0:${PORT} --workers ${WEB_CONCURRENCY} --timeout 30 --access-logfile - --no-control-socket"]

@@ -1,4 +1,5 @@
 from django.db import models
+from django.db.models import Count, OuterRef, Subquery
 from django.utils import timezone
 
 from .status import derive_requirement_status, derive_run_status
@@ -39,8 +40,16 @@ class Requirement(models.Model):
         return self.title
 
     def latest_runs(self):
-        """Her test case için en son çalıştırma (yoksa None)."""
-        return [(tc, tc.runs.order_by("-id").first()) for tc in self.test_cases.all()]
+        """Her test case için en son çalıştırma (yoksa None).
+
+        Test case sayısından bağımsız olarak sabit sayıda (3) sorgu atar: test case'ler
+        adım sayıları ve en son çalıştırma id'leriyle birlikte, ardından o çalıştırmalar topluca.
+        """
+        latest_id = TestRun.objects.filter(testcase=OuterRef("pk")).order_by("-id").values("id")[:1]
+        test_cases = list(self.test_cases.annotate(step_count=Count("steps"), latest_run_id=Subquery(latest_id)))
+        runs = TestRun.objects.select_related("sprint").in_bulk(
+            [tc.latest_run_id for tc in test_cases if tc.latest_run_id])
+        return [(tc, runs.get(tc.latest_run_id)) for tc in test_cases]
 
     def compute_status(self):
         return derive_requirement_status([run.status if run else "not_run" for _, run in self.latest_runs()])

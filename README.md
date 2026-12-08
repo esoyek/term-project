@@ -81,6 +81,17 @@ Hiçbir anahtar veya şifre koda ya da depoya yazılmaz; `.env` dosyası `.gitig
 | Birim testleri ve güvenlik kontrollü pipeline | `.github/workflows/ci.yml`: migration kontrolü, testler, bandit, pip-audit, gitleaks, Docker build + `/health/` duman testi |
 | README ve AI kullanım günlüğü | Bu dosya ve [`AI_LOG.md`](AI_LOG.md) |
 
+## "Assess my project" incelemesi (2026-12-08)
+
+VibeHub'ın `brownfield-assess`, `brownfield-ready-check` ve `develop-engineering-practices` rehberlerine göre güvenlik, kaynak kullanımı ve ölçeklenme açısından incelendi.
+
+| Bulgu | Yapılan |
+|---|---|
+| Açılışta migration: 2+ pod aynı anda başlarsa çakışabilir | `manage.py migrate_safe`: PostgreSQL advisory lock ile tek pod migration yapar, diğerleri bekler |
+| Liste sayfalarında satır başına sorgu (N+1); sınırsız liste | Sayımlar tek sorguda (`annotate`); gereksinim listesi 50'lik sayfalarda. Sayfa başına sorgu sayısı veri büyüdükçe artmıyor (testlerle sabitlendi) |
+| Bootstrap üçüncü taraf CDN'den bütünlük kontrolü olmadan yükleniyordu | Bootstrap ve ikonlar uygulamanın içinden sunuluyor (`tracker/static/tracker/vendor/`) |
+| Yazma işlemlerinde yetki kontrolü yok | Açık. İsteğe bağlı "roller ve yetkiler" özelliği ile kapatılacak |
+
 Not: HTTPS yönlendirmesi ve HSTS, VibeHub ingress katmanında yapılır; uygulama `X-Forwarded-Proto` başlığına güvenir.
 
 ## VibeHub'a yayınlama

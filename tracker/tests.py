@@ -278,3 +278,57 @@ class FeatureTests(BaseSetup):
         self.run.refresh_status()
         resp = self.client.get(reverse("testrun_detail", args=[self.run.pk]))
         self.assertEqual([r["result"].status for r in resp.context["rows"]], ["passed", "failed"])
+
+
+class AssessmentFixTests(BaseSetup):
+    """'Assess my project' incelemesinden çıkan düzeltmeler."""
+
+    def _add_requirements(self, n):
+        for i in range(n):
+            req = Requirement.objects.create(epic=self.epic, title=f"R{i}")
+            tc = TestCase.objects.create(requirement=req, title="T")
+            TestStep.objects.create(testcase=tc, order=1, description="x")
+
+    def test_list_queries_do_not_grow_with_data(self):
+        url = reverse("project_requirements", args=[self.project.pk])
+        self._add_requirements(2)
+        with self.assertNumQueries(4):  # proje, sayım (sayfalama), satırlar, epic seçenekleri
+            self.client.get(url)
+        self._add_requirements(10)
+        with self.assertNumQueries(4):
+            self.client.get(url)
+
+    def test_requirement_detail_queries_constant(self):
+        for i in range(5):
+            tc = TestCase.objects.create(requirement=self.req, title=f"T{i}")
+            TestRun.objects.create(testcase=tc, sprint=self.sprint, status="passed")
+        with self.assertNumQueries(5):
+            resp = self.client.get(reverse("requirement_detail", args=[self.req.pk]))
+        self.assertEqual(len(resp.context["test_rows"]), 6)
+
+    def test_latest_runs_picks_newest_run(self):
+        newer = TestRun.objects.create(testcase=self.tc, sprint=self.sprint, status="failed")
+        (tc, run), = self.req.latest_runs()
+        self.assertEqual(run, newer)
+        self.assertEqual(tc.step_count, 2)
+
+    def test_requirement_list_is_paginated(self):
+        self._add_requirements(60)
+        url = reverse("project_requirements", args=[self.project.pk])
+        first = self.client.get(url, {"type": "functional"})
+        self.assertEqual(len(first.context["requirements"]), 50)
+        self.assertContains(first, "page=2")
+        self.assertContains(first, "type=functional&amp;page=2")
+        second = self.client.get(url, {"type": "functional", "page": 2})
+        self.assertEqual(len(second.context["requirements"]), 11)
+
+    def test_no_third_party_cdn(self):
+        resp = self.client.get(reverse("project_list"))
+        self.assertNotContains(resp, "cdn.jsdelivr.net")
+        self.assertContains(resp, "tracker/vendor/bootstrap/bootstrap.min.css")
+
+    def test_migrate_safe_runs(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+        call_command("migrate_safe", stdout=StringIO())  # SQLite'ta kilitsiz yol; hata vermemeli

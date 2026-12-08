@@ -1,6 +1,7 @@
 from django.contrib import messages
 from django.db import connection
-from django.db.models import Q
+from django.core.paginator import Paginator
+from django.db.models import Count, Q
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
@@ -53,7 +54,8 @@ def project_create(request):
 def project_detail(request, pk):
     project = get_object_or_404(Project, pk=pk)
     return render(request, "tracker/project_detail.html", {
-        "project": project, "epics": project.epics.all(), "sprints": project.sprints.order_by("start_date"),
+        "project": project, "epics": project.epics.annotate(req_count=Count("requirements")),
+        "sprints": project.sprints.order_by("start_date"),
     })
 
 
@@ -76,7 +78,8 @@ def project_archive(request, pk):
 def project_requirements(request, pk):
     """Projedeki tüm gereksinimler; epic, tip, durum ve metin ile filtrelenebilir."""
     project = get_object_or_404(Project, pk=pk)
-    reqs = Requirement.objects.filter(epic__project=project).select_related("epic").order_by("epic__name", "title")
+    reqs = (Requirement.objects.filter(epic__project=project).select_related("epic")
+            .annotate(tc_count=Count("test_cases")).order_by("epic__name", "title"))
     f = {k: request.GET.get(k, "").strip() for k in ("epic", "type", "status", "q")}
     if f["epic"].isdigit():
         reqs = reqs.filter(epic_id=int(f["epic"]))
@@ -86,8 +89,13 @@ def project_requirements(request, pk):
         reqs = reqs.filter(status=f["status"])
     if f["q"]:
         reqs = reqs.filter(Q(title__icontains=f["q"]) | Q(description__icontains=f["q"]))
+    # Uzun listeler sayfalanır: bir istekte en fazla 50 satır.
+    page = Paginator(reqs, 50).get_page(request.GET.get("page"))
+    query = request.GET.copy()
+    query.pop("page", None)
     return render(request, "tracker/project_requirements.html", {
-        "project": project, "requirements": reqs, "f": f, "epics": project.epics.all(),
+        "project": project, "requirements": page.object_list, "page": page, "query": query.urlencode(),
+        "f": f, "epics": project.epics.all(),
         "type_choices": Requirement.TYPE_CHOICES, "status_choices": Requirement.STATUS_CHOICES,
     })
 
@@ -102,7 +110,7 @@ def epic_create(request, pk):
 
 def epic_detail(request, pk):
     epic = get_object_or_404(Epic, pk=pk)
-    reqs = epic.requirements.all()
+    reqs = epic.requirements.annotate(tc_count=Count("test_cases"))
     req_type, status = request.GET.get("type", ""), request.GET.get("status", "")
     if req_type:
         reqs = reqs.filter(req_type=req_type)

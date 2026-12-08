@@ -18,7 +18,14 @@
   <thead><tr><th>Başlık</th><th>Epic</th><th>Tip</th><th>Durum</th><th>Test Case</th></tr></thead>
   <tbody>{% for r in requirements %}<tr><td><a href="{% url 'requirement_detail' r.pk %}">{{ r.title }}</a></td>
     <td><a href="{% url 'epic_detail' r.epic.pk %}">{{ r.epic.name }}</a></td><td>{{ r.get_req_type_display }}</td>
-    <td>{% include "tracker/_status.html" with s=r.status label=r.get_status_display %}</td><td>{{ r.test_cases.count }}</td></tr>
+    <td>{% include "tracker/_status.html" with s=r.status label=r.get_status_display %}</td><td>{{ r.tc_count }}</td></tr>
   {% empty %}<tr><td colspan="5" class="text-muted">Eşleşen gereksinim yok.</td></tr>{% endfor %}</tbody>
 </table>
+{% if page.has_other_pages %}
+<nav class="d-flex align-items-center gap-2">
+  {% if page.has_previous %}<a class="btn btn-sm btn-outline-secondary" href="?{{ query }}{% if query %}&amp;{% endif %}page={{ page.previous_page_number }}">&larr; Önceki</a>{% endif %}
+  <span class="text-muted small">Sayfa {{ page.number }} / {{ page.paginator.num_pages }} · {{ page.paginator.count }} gereksinim</span>
+  {% if page.has_next %}<a class="btn btn-sm btn-outline-secondary" href="?{{ query }}{% if query %}&amp;{% endif %}page={{ page.next_page_number }}">Sonraki &rarr;</a>{% endif %}
+</nav>
+{% endif %}
 {% endblock %}
