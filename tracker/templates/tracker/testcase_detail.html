@@ -1,30 +1,31 @@
-{% extends "tracker/base.html" %}
+{% extends "tracker/base.html" %}{% load tracker_perms %}
 {% block content %}
 <nav class="mb-2"><a href="{% url 'requirement_detail' testcase.requirement.pk %}">&larr; {{ testcase.requirement.title }}</a></nav>
 <div class="d-flex justify-content-between align-items-center">
   <h2>{{ testcase.title }}</h2>
-  <div>
+  {% can testcase.requirement.epic.project "edit_tests" as can_tests %}
+  {% if can_tests %}<div>
     <a href="{% url 'testcase_edit' testcase.pk %}" class="btn btn-outline-primary"><i class="bi bi-pencil"></i> Düzenle</a>
     <form method="post" action="{% url 'testcase_copy' testcase.pk %}" class="d-inline">{% csrf_token %}
       <button class="btn btn-outline-secondary"><i class="bi bi-files"></i> Kopyala</button></form>
     <a href="{% url 'step_add' testcase.pk %}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Adım Ekle</a>
-  </div>
+  </div>{% endif %}
 </div>
 <p class="text-muted">{{ testcase.description }}</p>
 <table class="table bg-white">
   <thead><tr><th>#</th><th>Açıklama</th><th>Beklenen Sonuç</th><th>Aksiyonlar</th></tr></thead>
   <tbody>{% for s in steps %}<tr><td>{{ s.order }}</td><td>{{ s.description }}</td><td>{{ s.expected_result }}</td>
-    <td><a href="{% url 'step_edit' s.pk %}" class="btn btn-sm btn-outline-primary"><i class="bi bi-pencil"></i></a>
+    <td>{% if can_tests %}<a href="{% url 'step_edit' s.pk %}" class="btn btn-sm btn-outline-primary"><i class="bi bi-pencil"></i></a>
     <form method="post" action="{% url 'step_delete' s.pk %}" class="d-inline">{% csrf_token %}
-      <button class="btn btn-sm btn-outline-danger" onclick="return confirm('Silinsin mi?')"><i class="bi bi-trash"></i></button></form></td></tr>
+      <button class="btn btn-sm btn-outline-danger" onclick="return confirm('Silinsin mi?')"><i class="bi bi-trash"></i></button></form>{% endif %}</td></tr>
   {% empty %}<tr><td colspan="4" class="text-muted">Adım yok.</td></tr>{% endfor %}</tbody>
 </table>
 <h5 class="mt-4">Çalıştırma Geçmişi</h5>
 <table class="table table-sm bg-white">
-  <thead><tr><th>#</th><th>Tarih</th><th>Sprint</th><th>Sonuç</th><th>Not</th></tr></thead>
+  <thead><tr><th>#</th><th>Tarih</th><th>Sprint</th><th>Sonuç</th><th>Çalıştıran</th><th>Not</th></tr></thead>
   <tbody>{% for r in runs %}<tr><td><a href="{% url 'testrun_detail' r.pk %}">#{{ r.pk }}</a></td><td>{{ r.executed_at|date:"d.m.Y H:i" }}</td>
     <td><a href="{% url 'sprint_board' r.sprint.pk %}">{{ r.sprint.name }}</a></td>
-    <td>{% include "tracker/_status.html" with s=r.status label=r.get_status_display %}</td><td class="small">{{ r.notes|truncatechars:60 }}</td></tr>
-  {% empty %}<tr><td colspan="5" class="text-muted">Henüz çalıştırılmadı.</td></tr>{% endfor %}</tbody>
+    <td>{% include "tracker/_status.html" with s=r.status label=r.get_status_display %}</td><td class="small">{{ r.executed_by.username|default:"—" }}</td><td class="small">{{ r.notes|truncatechars:60 }}</td></tr>
+  {% empty %}<tr><td colspan="6" class="text-muted">Henüz çalıştırılmadı.</td></tr>{% endfor %}</tbody>
 </table>
 {% endblock %}

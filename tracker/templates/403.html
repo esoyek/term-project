@@ -1,0 +1,9 @@
+{% extends "tracker/base.html" %}
+{% block title %}Yetkiniz yok{% endblock %}
+{% block content %}
+<div class="alert alert-danger">
+  <h4 class="alert-heading"><i class="bi bi-shield-lock"></i> 403 — Bu işlem için yetkiniz yok</h4>
+  <p class="mb-0">Bu projede rolünüz bu işleme izin vermiyor ya da projenin üyesi değilsiniz. Gerekirse projenin PM'inden rolünüzü değiştirmesini isteyin.</p>
+</div>
+<a href="{% url 'project_list' %}">&larr; Projeler</a>
+{% endblock %}

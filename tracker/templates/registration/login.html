@@ -1,0 +1,17 @@
+{% extends "tracker/base.html" %}
+{% block title %}Giriş · SprintTrack{% endblock %}
+{% block content %}
+<div class="row justify-content-center"><div class="col-md-5">
+<h2 class="mb-3">Giriş</h2>
+<form method="post" class="card card-body shadow-sm">{% csrf_token %}
+  {% if form.errors %}<div class="alert alert-danger">Kullanıcı adı veya şifre hatalı.</div>{% endif %}
+  <div class="mb-3"><label class="form-label" for="id_username">Kullanıcı adı</label>
+    <input type="text" name="username" id="id_username" class="form-control" autocomplete="username" required autofocus value="{{ form.username.value|default:'' }}"></div>
+  <div class="mb-3"><label class="form-label" for="id_password">Şifre</label>
+    <input type="password" name="password" id="id_password" class="form-control" autocomplete="current-password" required></div>
+  <input type="hidden" name="next" value="{{ next }}">
+  <button class="btn btn-primary"><i class="bi bi-box-arrow-in-right"></i> Giriş</button>
+</form>
+<p class="mt-3 text-muted">Hesabınız yok mu? <a href="{% url 'signup' %}">Kayıt olun</a>.</p>
+</div></div>
+{% endblock %}

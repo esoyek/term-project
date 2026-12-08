@@ -1,0 +1,32 @@
+{% extends "tracker/base.html" %}
+{% block title %}Üyeler · {{ project.name }}{% endblock %}
+{% block content %}
+<nav class="mb-2"><a href="{% url 'project_detail' project.pk %}">&larr; {{ project.name }}</a></nav>
+<h2 class="mb-3">Proje Üyeleri</h2>
+<table class="table bg-white">
+  <thead><tr><th>Kullanıcı</th><th>Rol</th>{% if is_pm %}<th></th>{% endif %}</tr></thead>
+  <tbody>{% for m in members %}<tr><td>{{ m.user.username }}</td><td>{{ m.get_role_display }}</td>
+    {% if is_pm %}<td><form method="post" class="d-inline">{% csrf_token %}<input type="hidden" name="action" value="remove">
+      <input type="hidden" name="member" value="{{ m.pk }}">
+      <button class="btn btn-sm btn-outline-danger" onclick="return confirm('{{ m.user.username }} projeden çıkarılsın mı?')"><i class="bi bi-x-lg"></i> Çıkar</button></form></td>{% endif %}</tr>
+  {% endfor %}</tbody>
+</table>
+{% if is_pm %}
+<h5 class="mt-4">Üye ekle / rol değiştir</h5>
+<p class="text-muted small">Kullanıcı önce uygulamaya kayıt olmalı. Zaten üyeyse rolü güncellenir.</p>
+<form method="post" class="row g-2 align-items-start">{% csrf_token %}<input type="hidden" name="action" value="add">
+  <div class="col-md-4">{{ form.username }}{% for e in form.username.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}</div>
+  <div class="col-md-3">{{ form.role }}</div>
+  <div class="col-auto"><button class="btn btn-primary"><i class="bi bi-person-plus"></i> Kaydet</button></div>
+</form>
+{% endif %}
+<div class="card card-body mt-4 small">
+  <strong>Roller ne yapabilir?</strong>
+  <ul class="mb-0">
+    <li><strong>PM:</strong> her şey — proje, üyeler, epic, sprint, gereksinim ve testler</li>
+    <li><strong>İş Analisti:</strong> gereksinim ekleme, düzenleme, silme</li>
+    <li><strong>QA Analisti:</strong> test case ve adımlar, test çalıştırma</li>
+    <li>Tüm üyeler projedeki her şeyi görebilir.</li>
+  </ul>
+</div>
+{% endblock %}

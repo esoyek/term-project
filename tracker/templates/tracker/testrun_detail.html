@@ -4,7 +4,7 @@
 <nav class="mb-2"><a href="{% url 'testcase_detail' run.testcase.pk %}">&larr; {{ run.testcase.title }}</a> ·
   <a href="{% url 'sprint_board' run.sprint.pk %}">Sprint Board</a></nav>
 <h2>Çalıştırma #{{ run.pk }} {% include "tracker/_status.html" with s=run.status label=run.get_status_display %}</h2>
-<p class="text-muted">Sprint: {{ run.sprint.name }} · {{ run.executed_at|date:"d.m.Y H:i" }}</p>
+<p class="text-muted">Sprint: {{ run.sprint.name }} · {{ run.executed_at|date:"d.m.Y H:i" }}{% if run.executed_by %} · Çalıştıran: {{ run.executed_by.username }}{% endif %}</p>
 <table class="table bg-white">
   <thead><tr><th>#</th><th>Adım</th><th>Beklenen</th><th>Sonuç</th><th>Notlar</th></tr></thead>
   <tbody>{% for row in rows %}<tr><td>{{ row.step.order }}</td><td>{{ row.step.description }}</td><td>{{ row.step.expected_result }}</td>

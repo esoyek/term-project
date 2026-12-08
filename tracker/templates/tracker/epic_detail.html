@@ -1,10 +1,11 @@
-{% extends "tracker/base.html" %}
+{% extends "tracker/base.html" %}{% load tracker_perms %}
 {% block content %}
 <nav class="mb-2"><a href="{% url 'project_detail' epic.project.pk %}">&larr; {{ epic.project.name }}</a></nav>
 <div class="d-flex justify-content-between align-items-center">
   <h2>{{ epic.name }} <small class="text-muted fs-6">Öncelik: {{ epic.get_priority_display }}</small></h2>
-  <div><a href="{% url 'epic_edit' epic.pk %}" class="btn btn-outline-primary"><i class="bi bi-pencil"></i> Düzenle</a>
-  <a href="{% url 'requirement_create' epic.pk %}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Yeni Gereksinim</a></div>
+  {% can epic.project "manage_project" as is_manager %}{% can epic.project "edit_requirements" as can_req %}
+  <div>{% if is_manager %}<a href="{% url 'epic_edit' epic.pk %}" class="btn btn-outline-primary"><i class="bi bi-pencil"></i> Düzenle</a>{% endif %}
+  {% if can_req %}<a href="{% url 'requirement_create' epic.pk %}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Yeni Gereksinim</a>{% endif %}</div>
 </div>
 <p class="text-muted">{{ epic.description }}</p>
 <form method="get" class="row g-2 mb-3">

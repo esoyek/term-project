@@ -1,29 +1,34 @@
-{% extends "tracker/base.html" %}
+{% extends "tracker/base.html" %}{% load tracker_perms %}
 {% block content %}
+{% can project "manage_project" as is_manager %}{% role_of project as my_role %}
 <div class="d-flex justify-content-between align-items-center mb-2">
   <h2>{{ project.name }} <span class="badge {% if project.status == 'active' %}bg-success{% else %}bg-secondary{% endif %}">{{ project.get_status_display }}</span></h2>
   <div>
-    <a href="{% url 'project_edit' project.pk %}" class="btn btn-outline-primary"><i class="bi bi-pencil"></i> Düzenle</a>
+    <a href="{% url 'project_members' project.pk %}" class="btn btn-outline-dark"><i class="bi bi-people"></i> Üyeler</a>
     <a href="{% url 'project_requirements' project.pk %}" class="btn btn-outline-dark"><i class="bi bi-list-check"></i> Tüm Gereksinimler</a>
+    {% if is_manager %}
+    <a href="{% url 'project_edit' project.pk %}" class="btn btn-outline-primary"><i class="bi bi-pencil"></i> Düzenle</a>
     <form method="post" action="{% url 'project_archive' project.pk %}" class="d-inline">{% csrf_token %}
     {% if project.status == 'active' %}
       <button class="btn btn-outline-secondary" onclick="return confirm('Arşivlensin mi?')"><i class="bi bi-archive"></i> Arşivle</button>
     {% else %}
       <button class="btn btn-outline-success"><i class="bi bi-box-arrow-up"></i> Arşivden Çıkar</button>
     {% endif %}</form>
+    {% endif %}
   </div>
 </div>
+<p class="small text-muted mb-2">Bu projedeki rolünüz: <strong>{% if my_role == "pm" %}Proje Yöneticisi (PM){% elif my_role == "ba" %}İş Analisti{% elif my_role == "qa" %}QA Analisti{% endif %}</strong></p>
 {% if project.status == 'archived' %}<div class="alert alert-secondary">Bu proje arşivlenmiş.</div>{% endif %}
 <p class="text-muted">{{ project.description }}</p>
 <div class="d-flex justify-content-between align-items-center mt-4"><h4>Epic'ler</h4>
-  <a href="{% url 'epic_create' project.pk %}" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> Yeni Epic</a></div>
+  {% if is_manager %}<a href="{% url 'epic_create' project.pk %}" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> Yeni Epic</a>{% endif %}</div>
 <table class="table table-hover bg-white">
   <thead><tr><th>Ad</th><th>Öncelik</th><th>Gereksinim</th></tr></thead>
   <tbody>{% for e in epics %}<tr><td><a href="{% url 'epic_detail' e.pk %}">{{ e.name }}</a></td><td>{{ e.get_priority_display }}</td><td>{{ e.req_count }}</td></tr>
   {% empty %}<tr><td colspan="3" class="text-muted">Epic yok.</td></tr>{% endfor %}</tbody>
 </table>
 <div class="d-flex justify-content-between align-items-center mt-4"><h4>Sprint'ler</h4>
-  <a href="{% url 'sprint_create' project.pk %}" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> Yeni Sprint</a></div>
+  {% if is_manager %}<a href="{% url 'sprint_create' project.pk %}" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> Yeni Sprint</a>{% endif %}</div>
 <table class="table table-hover bg-white">
   <thead><tr><th>Ad</th><th>Başlangıç</th><th>Bitiş</th><th>Durum</th></tr></thead>
   <tbody>{% for s in sprints %}<tr><td><a href="{% url 'sprint_detail' s.pk %}">{{ s.name }}</a></td><td>{{ s.start_date }}</td><td>{{ s.end_date }}</td>
