@@ -11,7 +11,17 @@
 <nav class="navbar navbar-expand navbar-dark bg-dark mb-4">
   <div class="container">
     <a class="navbar-brand fw-bold" href="{% url 'project_list' %}">🚀 SprintTrack</a>
-    <ul class="navbar-nav"><li class="nav-item"><a class="nav-link" href="{% url 'project_list' %}">Projeler</a></li></ul>
+    <ul class="navbar-nav align-items-center gap-2">
+      {% if user.is_authenticated %}
+      <li class="nav-item"><a class="nav-link" href="{% url 'project_list' %}">Projeler</a></li>
+      <li class="nav-item"><span class="navbar-text"><i class="bi bi-person-circle"></i> {{ user.username }}</span></li>
+      <li class="nav-item"><form method="post" action="{% url 'logout' %}">{% csrf_token %}
+        <button class="btn btn-sm btn-outline-light">Çıkış</button></form></li>
+      {% else %}
+      <li class="nav-item"><a class="nav-link" href="{% url 'login' %}">Giriş</a></li>
+      <li class="nav-item"><a class="nav-link" href="{% url 'signup' %}">Kayıt Ol</a></li>
+      {% endif %}
+    </ul>
   </div>
 </nav>
 <div class="container">

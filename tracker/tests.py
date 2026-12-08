@@ -1,10 +1,11 @@
 from datetime import date
 
+from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase
 from django.test import TestCase as DjangoTestCase
 from django.urls import reverse
 
-from .models import (Epic, Project, Requirement, Sprint, TestCase, TestRun, TestStep,
+from .models import (Epic, Project, ProjectMembership, Requirement, Sprint, TestCase, TestRun, TestStep,
                      TestStepResult)
 from .status import derive_requirement_status, derive_run_status
 
@@ -43,7 +44,10 @@ class RequirementStatusRuleTests(SimpleTestCase):
 
 class BaseSetup(DjangoTestCase):
     def setUp(self):
+        self.user = get_user_model().objects.create_user("pm", password="pw-test-123")
+        self.client.force_login(self.user)
         self.project = Project.objects.create(name="Demo", description="d")
+        ProjectMembership.objects.create(project=self.project, user=self.user, role="pm")
         self.epic = Epic.objects.create(project=self.project, name="Login")
         self.req = Requirement.objects.create(epic=self.epic, title="Kullanıcı giriş yapabilmeli")
         self.sprint = Sprint.objects.create(project=self.project, name="S1",
@@ -220,7 +224,9 @@ class FeatureTests(BaseSetup):
         self.assertNotIn(self.req, self.sprint.requirements.all())
 
     def test_cannot_add_requirement_from_other_project(self):
-        other_epic = Epic.objects.create(project=Project.objects.create(name="Başka"), name="E")
+        other_project = Project.objects.create(name="Başka")
+        ProjectMembership.objects.create(project=other_project, user=self.user, role="pm")
+        other_epic = Epic.objects.create(project=other_project, name="E")
         other_req = Requirement.objects.create(epic=other_epic, title="R")
         resp = self.client.post(reverse("sprint_add_requirement", args=[self.sprint.pk]), {"requirement": other_req.pk})
         self.assertEqual(resp.status_code, 404)
@@ -292,17 +298,18 @@ class AssessmentFixTests(BaseSetup):
     def test_list_queries_do_not_grow_with_data(self):
         url = reverse("project_requirements", args=[self.project.pk])
         self._add_requirements(2)
-        with self.assertNumQueries(4):  # proje, sayım (sayfalama), satırlar, epic seçenekleri
+        # oturum, kullanıcı, proje, rol, sayım (sayfalama), epic seçenekleri, satırlar
+        with self.assertNumQueries(7):
             self.client.get(url)
         self._add_requirements(10)
-        with self.assertNumQueries(4):
+        with self.assertNumQueries(7):
             self.client.get(url)
 
     def test_requirement_detail_queries_constant(self):
         for i in range(5):
             tc = TestCase.objects.create(requirement=self.req, title=f"T{i}")
             TestRun.objects.create(testcase=tc, sprint=self.sprint, status="passed")
-        with self.assertNumQueries(5):
+        with self.assertNumQueries(7):  # + oturum, kullanıcı, rol
             resp = self.client.get(reverse("requirement_detail", args=[self.req.pk]))
         self.assertEqual(len(resp.context["test_rows"]), 6)
 
@@ -332,3 +339,128 @@ class AssessmentFixTests(BaseSetup):
 
         from django.core.management import call_command
         call_command("migrate_safe", stdout=StringIO())  # SQLite'ta kilitsiz yol; hata vermemeli
+
+
+class RoleTests(BaseSetup):
+    """Slayt 7: giriş, proje başına rol, yetkisiz işlemde 403."""
+
+    def make_member(self, username, role):
+        user = get_user_model().objects.create_user(username, password="pw-test-123")
+        if role:
+            ProjectMembership.objects.create(project=self.project, user=user, role=role)
+        return user
+
+    def as_user(self, user):
+        self.client.force_login(user)
+
+    def test_anonymous_redirected_to_login(self):
+        self.client.logout()
+        resp = self.client.get(reverse("project_list"))
+        self.assertEqual(resp.status_code, 302)
+        self.assertIn(reverse("login"), resp["Location"])
+
+    def test_health_endpoints_need_no_login(self):
+        self.client.logout()
+        for path in ("/healthz", "/readyz", "/health/"):
+            self.assertEqual(self.client.get(path).status_code, 200, path)
+
+    def test_login_and_signup_pages_open(self):
+        self.client.logout()
+        self.assertEqual(self.client.get(reverse("login")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("signup")).status_code, 200)
+
+    def test_signup_creates_user_and_logs_in(self):
+        self.client.logout()
+        resp = self.client.post(reverse("signup"), {
+            "username": "yeni", "password1": "Uzun-Sifre-2026!", "password2": "Uzun-Sifre-2026!"})
+        self.assertRedirects(resp, reverse("project_list"))
+        self.assertTrue(get_user_model().objects.filter(username="yeni").exists())
+
+    def test_project_creator_becomes_pm(self):
+        user = self.make_member("kurucu", None)
+        self.as_user(user)
+        self.client.post(reverse("project_create"), {"name": "Benim", "description": "", "status": "active"})
+        project = Project.objects.get(name="Benim")
+        self.assertEqual(project.memberships.get(user=user).role, "pm")
+
+    def test_qa_cannot_delete_requirement(self):
+        self.as_user(self.make_member("qa", "qa"))
+        resp = self.client.post(reverse("requirement_delete", args=[self.req.pk]))
+        self.assertEqual(resp.status_code, 403)
+        self.assertTrue(Requirement.objects.filter(pk=self.req.pk).exists())
+
+    def test_ba_can_delete_requirement(self):
+        self.as_user(self.make_member("ba", "ba"))
+        resp = self.client.post(reverse("requirement_delete", args=[self.req.pk]))
+        self.assertRedirects(resp, reverse("epic_detail", args=[self.epic.pk]))
+        self.assertFalse(Requirement.objects.filter(pk=self.req.pk).exists())
+
+    def test_ba_cannot_write_tests_or_run_them(self):
+        self.as_user(self.make_member("ba", "ba"))
+        self.assertEqual(self.client.post(reverse("testcase_create", args=[self.req.pk]), {"title": "x"}).status_code, 403)
+        self.assertEqual(self.client.post(reverse("step_delete", args=[self.s1.pk])).status_code, 403)
+        url = reverse("testrun_execute", args=[self.sprint.pk, self.tc.pk])
+        self.assertEqual(self.client.post(url, {f"step_{self.s1.pk}": "passed"}).status_code, 403)
+
+    def test_qa_runs_tests_and_is_recorded(self):
+        qa = self.make_member("qa", "qa")
+        self.as_user(qa)
+        url = reverse("testrun_execute", args=[self.sprint.pk, self.tc.pk])
+        self.client.post(url, {f"step_{self.s1.pk}": "passed", f"step_{self.s2.pk}": "passed"})
+        self.assertEqual(self.tc.runs.first().executed_by, qa)
+
+    def test_qa_and_ba_cannot_manage_project(self):
+        for name, role in (("qa", "qa"), ("ba", "ba")):
+            self.as_user(self.make_member(name, role))
+            for url in (reverse("project_edit", args=[self.project.pk]), reverse("epic_create", args=[self.project.pk]),
+                        reverse("sprint_create", args=[self.project.pk])):
+                self.assertEqual(self.client.get(url).status_code, 403, (role, url))
+            self.assertEqual(self.client.post(reverse("project_archive", args=[self.project.pk])).status_code, 403)
+            self.assertEqual(self.client.post(reverse("sprint_set_status", args=[self.sprint.pk]),
+                                              {"status": "active"}).status_code, 403)
+
+    def test_members_can_view(self):
+        self.as_user(self.make_member("qa", "qa"))
+        for url in (reverse("project_detail", args=[self.project.pk]), reverse("sprint_board", args=[self.sprint.pk]),
+                    reverse("requirement_detail", args=[self.req.pk]), reverse("testrun_detail", args=[self.run.pk])):
+            self.assertEqual(self.client.get(url).status_code, 200, url)
+
+    def test_non_member_gets_403_and_sees_no_projects(self):
+        self.as_user(self.make_member("yabanci", None))
+        self.assertEqual(self.client.get(reverse("project_detail", args=[self.project.pk])).status_code, 403)
+        self.assertEqual(self.client.get(reverse("sprint_board", args=[self.sprint.pk])).status_code, 403)
+        self.assertEqual(list(self.client.get(reverse("project_list")).context["projects"]), [])
+
+    def test_buttons_follow_role(self):
+        self.as_user(self.make_member("qa", "qa"))
+        page = self.client.get(reverse("requirement_detail", args=[self.req.pk]))
+        self.assertNotContains(page, reverse("requirement_delete", args=[self.req.pk]))
+        self.assertContains(page, reverse("testcase_create", args=[self.req.pk]))
+
+    def test_pm_adds_member_and_changes_role(self):
+        user = self.make_member("ayse", None)
+        url = reverse("project_members", args=[self.project.pk])
+        self.client.post(url, {"action": "add", "username": "ayse", "role": "ba"})
+        self.assertEqual(self.project.memberships.get(user=user).role, "ba")
+        self.client.post(url, {"action": "add", "username": "ayse", "role": "qa"})
+        self.assertEqual(self.project.memberships.get(user=user).role, "qa")
+
+    def test_unknown_username_rejected(self):
+        resp = self.client.post(reverse("project_members", args=[self.project.pk]),
+                                {"action": "add", "username": "yok", "role": "qa"})
+        self.assertContains(resp, "kayıtlı kullanıcı yok")
+
+    def test_last_pm_cannot_be_removed_or_demoted(self):
+        url = reverse("project_members", args=[self.project.pk])
+        me = self.project.memberships.get(user=self.user)
+        self.client.post(url, {"action": "remove", "member": me.pk})
+        self.client.post(url, {"action": "add", "username": "pm", "role": "qa"})
+        me.refresh_from_db()
+        self.assertEqual(me.role, "pm")
+
+    def test_qa_cannot_manage_members(self):
+        self.as_user(self.make_member("qa", "qa"))
+        self.make_member("diger", None)
+        resp = self.client.post(reverse("project_members", args=[self.project.pk]),
+                                {"action": "add", "username": "diger", "role": "pm"})
+        self.assertEqual(resp.status_code, 403)

@@ -11,6 +11,7 @@ CENG413 dönem projesi. Proje yöneticisi (PM), iş analisti (BA) ve QA analisti
 | Gereksinimler (FR-05–08) | Epic altında fonksiyonel / fonksiyonel olmayan gereksinim, kabul kriterleri; epic, tip, durum ve metinle filtreleme; bağlı testler ve son sonuçları |
 | Test case (FR-09–13) | Gereksinime bağlı test case, sıralı adımlar (ekle / düzenle / sil), test case kopyalama |
 | Sprint (FR-14–17) | Sprint oluştur / düzenle, gereksinim ekle / çıkar, durumlar: Planned → Active → Completed |
+| Roller ve yetkiler (isteğe bağlı, slayt 7) | Giriş / kayıt, proje başına rol (PM, İş Analisti, QA), yetkisiz işlemde **403**, çalıştırmayı kimin yaptığı kaydedilir |
 | Çalıştırma ve canlı durum (FR-18–24) | Adım adım Passed / Failed + not, türetilmiş test ve gereksinim durumu, 5 sn'de bir kendini yenileyen sprint board, çalıştırma geçmişi ve detay sayfası |
 
 ### Durum kuralları (`tracker/status.py`)
@@ -25,6 +26,20 @@ CENG413 dönem projesi. Proje yöneticisi (PM), iş analisti (BA) ve QA analisti
 | Bazı testler henüz koşulmadı | Gereksinim: **waiting** |
 
 Gereksinimin genel durumu her test case'in **en son** çalıştırmasına göre hesaplanır. Sprint board'u ise yalnızca o sprintteki çalıştırmalara bakar.
+
+## Roller ve yetkiler
+
+Giriş yapmadan yalnızca giriş/kayıt sayfaları ve sağlık kontrolleri açılır. Projeyi açan kullanıcı o projenin PM'idir; PM **Üyeler** sayfasından kayıtlı kullanıcıları rol vererek ekler.
+
+| İşlem | PM | İş Analisti | QA |
+|---|:-:|:-:|:-:|
+| Projedeki her şeyi görmek | ✅ | ✅ | ✅ |
+| Proje düzenleme / arşivleme, üyeler, epic, sprint | ✅ | ❌ | ❌ |
+| Gereksinim ekleme / düzenleme / **silme** | ✅ | ✅ | ❌ |
+| Test case, adım, kopyalama | ✅ | ❌ | ✅ |
+| Test çalıştırma | ✅ | ❌ | ✅ |
+
+Kontrol sunucu tarafındadır (`tracker/permissions.py`): yetkisiz butonlar gizlenir, ama istek doğrudan gönderilse de **403** döner. Üye olmayan kullanıcı projeyi göremez.
 
 ## Yerelde çalıştırma
 
@@ -90,7 +105,7 @@ VibeHub'ın `brownfield-assess`, `brownfield-ready-check` ve `develop-engineerin
 | Açılışta migration: 2+ pod aynı anda başlarsa çakışabilir | `manage.py migrate_safe`: PostgreSQL advisory lock ile tek pod migration yapar, diğerleri bekler |
 | Liste sayfalarında satır başına sorgu (N+1); sınırsız liste | Sayımlar tek sorguda (`annotate`); gereksinim listesi 50'lik sayfalarda. Sayfa başına sorgu sayısı veri büyüdükçe artmıyor (testlerle sabitlendi) |
 | Bootstrap üçüncü taraf CDN'den bütünlük kontrolü olmadan yükleniyordu | Bootstrap ve ikonlar uygulamanın içinden sunuluyor (`tracker/static/tracker/vendor/`) |
-| Yazma işlemlerinde yetki kontrolü yok | Açık. İsteğe bağlı "roller ve yetkiler" özelliği ile kapatılacak |
+| Yazma işlemlerinde yetki kontrolü yok | Kapatıldı: giriş zorunlu, proje başına rol, sunucu tarafında 403 (bkz. "Roller ve yetkiler") |
 
 Not: HTTPS yönlendirmesi ve HSTS, VibeHub ingress katmanında yapılır; uygulama `X-Forwarded-Proto` başlığına güvenir.
 
@@ -108,3 +123,4 @@ Not: HTTPS yönlendirmesi ve HSTS, VibeHub ingress katmanında yapılır; uygula
 2. Sprint oluştur, gereksinimi sprint'e ekle, sprint'i başlat, **Sprint Board**'u aç.
 3. Başka bir sekmede **Çalıştır**'a tıkla, bir adımı **Failed** işaretle ve kaydet.
 4. İlk sekmedeki board'un sayfa yenilenmeden kırmızıya döndüğünü göster (5 sn içinde).
+5. Roller: QA kullanıcısıyla gereksinim sayfasında "Sil" butonu yok; istek doğrudan gönderilirse sunucu 403 döner.

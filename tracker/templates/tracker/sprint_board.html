@@ -17,6 +17,7 @@
     if (document.hidden) return;
     try {
       const resp = await fetch(el.dataset.url, {headers: {"X-Requested-With": "fetch"}});
+      if (resp.redirected) { window.location.reload(); return; }  // oturum düştü: giriş sayfasına git
       if (resp.ok) {
         el.innerHTML = await resp.text();
         document.getElementById("board-updated").textContent = new Date().toLocaleTimeString("tr-TR");

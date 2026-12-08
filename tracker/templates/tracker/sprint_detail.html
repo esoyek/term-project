@@ -1,27 +1,28 @@
-{% extends "tracker/base.html" %}
+{% extends "tracker/base.html" %}{% load tracker_perms %}
 {% block content %}
 <nav class="mb-2"><a href="{% url 'project_detail' sprint.project.pk %}">&larr; {{ sprint.project.name }}</a></nav>
 <div class="d-flex justify-content-between align-items-center">
   <h2>{{ sprint.name }} {% include "tracker/_status.html" with s=sprint.status label=sprint.get_status_display %}</h2>
-  <div><a href="{% url 'sprint_edit' sprint.pk %}" class="btn btn-outline-primary"><i class="bi bi-pencil"></i> Düzenle</a>
+  {% can sprint.project "manage_project" as is_manager %}
+  <div>{% if is_manager %}<a href="{% url 'sprint_edit' sprint.pk %}" class="btn btn-outline-primary"><i class="bi bi-pencil"></i> Düzenle</a>{% endif %}
   <a href="{% url 'sprint_board' sprint.pk %}" class="btn btn-success"><i class="bi bi-kanban"></i> Sprint Board</a></div>
 </div>
 <p class="text-muted">{{ sprint.start_date }} → {{ sprint.end_date }}</p>
-<form method="post" action="{% url 'sprint_set_status' sprint.pk %}" class="mb-3">{% csrf_token %}
+{% if is_manager %}<form method="post" action="{% url 'sprint_set_status' sprint.pk %}" class="mb-3">{% csrf_token %}
   {% if sprint.status == 'planned' %}<button name="status" value="active" class="btn btn-sm btn-success"><i class="bi bi-play-circle"></i> Sprint'i Başlat</button>
   {% elif sprint.status == 'active' %}<button name="status" value="completed" class="btn btn-sm btn-primary"><i class="bi bi-check2-circle"></i> Sprint'i Tamamla</button>
   {% else %}<button name="status" value="active" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-counterclockwise"></i> Tekrar Aç</button>{% endif %}
-</form>
+</form>{% endif %}
 <h4 class="mt-4">Sprint'teki Gereksinimler</h4>
 <table class="table bg-white">
   <thead><tr><th>Başlık</th><th>Epic</th><th>Durum</th><th></th></tr></thead>
   <tbody>{% for r in requirements %}<tr><td><a href="{% url 'requirement_detail' r.pk %}">{{ r.title }}</a></td><td>{{ r.epic.name }}</td>
     <td>{% include "tracker/_status.html" with s=r.status label=r.get_status_display %}</td>
-    <td><form method="post" action="{% url 'sprint_remove_requirement' sprint.pk r.pk %}">{% csrf_token %}
-      <button class="btn btn-sm btn-outline-danger"><i class="bi bi-x-lg"></i> Çıkar</button></form></td></tr>
+    <td>{% if is_manager %}<form method="post" action="{% url 'sprint_remove_requirement' sprint.pk r.pk %}">{% csrf_token %}
+      <button class="btn btn-sm btn-outline-danger"><i class="bi bi-x-lg"></i> Çıkar</button></form>{% endif %}</td></tr>
   {% empty %}<tr><td colspan="4" class="text-muted">Bu sprint'te gereksinim yok.</td></tr>{% endfor %}</tbody>
 </table>
-{% if available %}
+{% if available and is_manager %}
 <form method="post" action="{% url 'sprint_add_requirement' sprint.pk %}" class="row g-2">{% csrf_token %}
   <div class="col-md-6"><select name="requirement" class="form-select">
     {% for r in available %}<option value="{{ r.pk }}">{{ r.epic.name }} — {{ r.title }}</option>{% endfor %}</select></div>
