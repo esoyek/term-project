@@ -39,4 +39,5 @@ HEALTHCHECK --interval=30s --timeout=3s --start-period=20s --retries=3 \
     CMD python -c "import os,urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\",\"8000\")}/health/', timeout=2)" || exit 1
 
 # Uygulama durumsuzdur: tüm veri DATABASE_URL ile verilen VibeHub veritabanındadır.
-CMD ["sh", "-c", "python manage.py migrate --noinput && exec gunicorn config.wsgi:application --bind 0.0.0.0:${PORT} --workers ${WEB_CONCURRENCY} --timeout 30 --access-logfile -"]
+# --no-control-socket: gunicorn'un yönetim soketi kullanılmıyor (ev dizini olmayan kullanıcıda hata da veriyordu).
+CMD ["sh", "-c", "python manage.py migrate --noinput && exec gunicorn config.wsgi:application --bind 0.0.0.0:${PORT} --workers ${WEB_CONCURRENCY} --timeout 30 --access-logfile - --no-control-socket"]
