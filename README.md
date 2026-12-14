@@ -1,73 +1,77 @@
-# SprintTrack — Gereksinim, Sprint ve Test Takibi
+# SprintTrack: Requirements, Sprints and Tests Tracker
 
 [![CI](https://github.com/esoyek/term-project/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/esoyek/term-project/actions/workflows/ci.yml)
 
-**Canlı uygulama (VibeHub):** https://term-project.okan-uni.atptech.services
+**Live app (VibeHub):** https://term-project.okan-uni.atptech.services
 
-CENG413 dönem projesi. Proje yöneticisi (PM), iş analisti (BA) ve QA analisti aynı tabloya bakar:
-**epic → gereksinim → test case → adım → sonuç**. QA bir sonuç girdiğinde gereksinim ve sprint board'u anında güncellenir.
+CENG413 term project. The project manager (PM), the business analyst (BA) and the QA analyst look at the same picture:
+**epic → requirement → test case → step → result**. When QA enters a result, the requirement and the sprint board update right away.
 
-## Özellikler
+> The user interface is in Turkish. This document, the code structure and the tests are described in English.
 
-| Blok | Neler var |
+## Features
+
+| Block | What is included |
 |---|---|
-| Proje ve epic (FR-01–04) | Proje oluştur / düzenle / arşivle (ve arşivden çıkar); öncelikli epic'ler |
-| Gereksinimler (FR-05–08) | Epic altında fonksiyonel / fonksiyonel olmayan gereksinim, kabul kriterleri; epic, tip, durum ve metinle filtreleme; bağlı testler ve son sonuçları |
-| Test case (FR-09–13) | Gereksinime bağlı test case, sıralı adımlar (ekle / düzenle / sil), test case kopyalama |
-| Sprint (FR-14–17) | Sprint oluştur / düzenle, gereksinim ekle / çıkar, durumlar: Planned → Active → Completed |
-| Roller ve yetkiler (isteğe bağlı, slayt 7) | Giriş / kayıt, proje başına rol (PM, İş Analisti, QA), yetkisiz işlemde **403**, çalıştırmayı kimin yaptığı kaydedilir |
-| Çalıştırma ve canlı durum (FR-18–24) | Adım adım Passed / Failed + not, türetilmiş test ve gereksinim durumu, 5 sn'de bir kendini yenileyen sprint board, çalıştırma geçmişi ve detay sayfası |
+| Project and epic (FR-01–04) | Create / edit / archive a project (and unarchive it); epics with priority |
+| Requirements (FR-05–08) | Functional / non-functional requirements under an epic, acceptance criteria; filter by epic, type, status and text; linked tests with their latest results |
+| Test cases (FR-09–13) | Test cases linked to a requirement, ordered steps (add / edit / delete), copy a test case |
+| Sprint (FR-14–17) | Create / edit a sprint, add / remove requirements, states: Planned → Active → Completed |
+| Execution and live status (FR-18–24) | Passed / Failed per step with notes, derived test and requirement status, a sprint board that refreshes itself every 5 seconds, run history and a run detail page |
+| Roles and permissions (optional, slide 7) | Login / signup, a role per project (PM, Business Analyst, QA), **403** for actions that are not allowed, the user who ran each test is saved |
 
-### Durum kuralları (`tracker/status.py`)
+### Status rules (`tracker/status.py`)
 
-| Eğer… | …o zaman |
+| If… | …then |
 |---|---|
-| Testin herhangi bir adımı kaldı | Test: **failed** |
-| Tüm adımlar geçti | Test: **passed** |
-| Sonucu girilmemiş adım var | Test: **not_run** |
-| Gereksinimin tüm testleri geçti | Gereksinim: **verified** |
-| Herhangi bir testi kaldı | Gereksinim: **failed** |
-| Bazı testler henüz koşulmadı | Gereksinim: **waiting** |
+| Any step of a test failed | Test: **failed** |
+| All steps passed | Test: **passed** |
+| A step has no result yet | Test: **not_run** |
+| All tests of a requirement passed | Requirement: **verified** |
+| Any test of a requirement failed | Requirement: **failed** |
+| Some tests have not run yet | Requirement: **waiting** |
 
-Gereksinimin genel durumu her test case'in **en son** çalıştırmasına göre hesaplanır. Sprint board'u ise yalnızca o sprintteki çalıştırmalara bakar.
+The overall status of a requirement uses the **latest** run of each test case. The sprint board looks only at the runs in that sprint.
 
-## Roller ve yetkiler
+The rules are pure functions (no database), and `tracker/tests.py` has one unit test for each row of this table.
 
-Giriş yapmadan yalnızca giriş/kayıt sayfaları ve sağlık kontrolleri açılır. Projeyi açan kullanıcı o projenin PM'idir; PM **Üyeler** sayfasından kayıtlı kullanıcıları rol vererek ekler.
+## Roles and permissions
 
-| İşlem | PM | İş Analisti | QA |
+Without login, only the login / signup pages and the health checks are open. The user who creates a project is its PM. The PM adds registered users with a role on the **Members** (Üyeler) page.
+
+| Action | PM | Business Analyst | QA |
 |---|:-:|:-:|:-:|
-| Projedeki her şeyi görmek | ✅ | ✅ | ✅ |
-| Proje düzenleme / arşivleme, üyeler, epic, sprint | ✅ | ❌ | ❌ |
-| Gereksinim ekleme / düzenleme / **silme** | ✅ | ✅ | ❌ |
-| Test case, adım, kopyalama | ✅ | ❌ | ✅ |
-| Test çalıştırma | ✅ | ❌ | ✅ |
+| View everything in the project | ✅ | ✅ | ✅ |
+| Edit / archive the project, members, epics, sprints | ✅ | ❌ | ❌ |
+| Add / edit / **delete** requirements | ✅ | ✅ | ❌ |
+| Test cases, steps, copy | ✅ | ❌ | ✅ |
+| Run tests | ✅ | ❌ | ✅ |
 
-Kontrol sunucu tarafındadır (`tracker/permissions.py`): yetkisiz butonlar gizlenir, ama istek doğrudan gönderilse de **403** döner. Üye olmayan kullanıcı projeyi göremez.
+The check is done on the server (`tracker/permissions.py`). Buttons the user may not use are hidden, but if the request is sent directly, the server still returns **403**. A user who is not a member cannot see the project. The last PM of a project cannot be removed or demoted.
 
-## Yerelde çalıştırma
+## Run locally
 
-Gereksinim: Python 3.12.
+Requirement: Python 3.12.
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env          # SECRET_KEY değerini değiştirin
+cp .env.example .env          # change the SECRET_KEY value
 python manage.py migrate
 python manage.py runserver
 ```
 
-`DATABASE_URL` boşsa SQLite kullanılır. Uygulama: http://127.0.0.1:8000. Sağlık kontrolleri: `/healthz` (liveness), `/readyz` (readiness, veritabanını da kontrol eder), `/health/` (readyz ile aynı).
+If `DATABASE_URL` is empty, SQLite is used. App: http://127.0.0.1:8000. Health checks: `/healthz` (liveness), `/readyz` (readiness, also checks the database), `/health/` (same as readyz).
 
-### Docker ile (PostgreSQL dahil)
+### With Docker (including PostgreSQL)
 
 ```bash
 cp .env.example .env
 docker compose up --build
 ```
 
-### Testler ve güvenlik kontrolleri
+### Tests and security checks
 
 ```bash
 python manage.py test
@@ -75,57 +79,57 @@ bandit -r tracker config -ll
 pip-audit -r requirements.txt --strict
 ```
 
-## Ortam değişkenleri
+## Environment variables
 
-| Değişken | Açıklama |
+| Variable | Description |
 |---|---|
-| `SECRET_KEY` | **Zorunlu** (DEBUG=False iken). Uzun, rastgele bir değer; VibeHub'da secret olarak verin. |
-| `DEBUG` | Üretimde `False`. |
-| `ALLOWED_HOSTS` | Virgülle ayrılmış alan adları, örn. VibeHub'daki uygulama adresiniz. |
-| `CSRF_TRUSTED_ORIGINS` | `https://` ile tam adres; HTTPS arkasında form gönderimi için gerekli. |
-| `DATABASE_URL` | VibeHub veritabanı bağlantısı (`postgres://...`). |
-| `WEB_CONCURRENCY` | Gunicorn worker sayısı (varsayılan 2). |
-| `LOG_LEVEL` | Varsayılan `INFO`. |
+| `SECRET_KEY` | **Required** when DEBUG=False. A long random value; set it as a secret on VibeHub. |
+| `DEBUG` | `False` in production. |
+| `ALLOWED_HOSTS` | Comma-separated host names, for example the app address on VibeHub. |
+| `CSRF_TRUSTED_ORIGINS` | Full address with `https://`; needed for forms behind HTTPS. |
+| `DATABASE_URL` | VibeHub database connection (`postgres://...`). |
+| `WEB_CONCURRENCY` | Number of gunicorn workers (default 2). |
+| `LOG_LEVEL` | Default `INFO`. |
 
-Hiçbir anahtar veya şifre koda ya da depoya yazılmaz; `.env` dosyası `.gitignore`'dadır.
+No key or password is written in the code or the repository; `.env` files are in `.gitignore`.
 
-## Mühendislik kuralları nasıl karşılanıyor
+## How the engineering rules are met
 
-| Kural | Nerede |
+| Rule | Where |
 |---|---|
-| Durumsuz uygulama, veri VibeHub veritabanında | Tüm veri `DATABASE_URL` ile bağlanan veritabanında; statik dosyalar imajın içinde (WhiteNoise); konteyner salt okunur dosya sistemiyle çalışabilir |
-| Root olmayan kullanıcı, sabitlenmiş taban imaj | `Dockerfile`: `python:3.12.16-slim-trixie`, `USER 10001`; sistem paketleri build sırasında güncellenir, pip çalışma imajından kaldırılır |
-| Anahtarlar ve ayarlar ortam değişkenlerinden | `config/settings.py` (`python-decouple`); CI'da gitleaks ile sır taraması |
-| Sağlık uç noktası ve kaynak sınırları | `/healthz` (liveness), `/readyz` (veritabanını da kontrol eder, 503 döner); Docker `HEALTHCHECK`; `docker-compose.yml` içinde CPU / bellek sınırı; VibeHub'da da istek/sınır değerleri verilmeli |
-| Birim testleri ve güvenlik kontrollü pipeline | `tracker/tests.py`: 58 test (slayt 6'daki her kural için bir test dahil). `.github/workflows/ci.yml`: migration kontrolü, testler, bandit, pip-audit, gitleaks, Docker build + `/health/` duman testi. VibeHub build'inde SCA, SAST, secret ve imaj taraması: **0 bulgu** (2026-12-14) |
-| README ve AI kullanım günlüğü | Bu dosya ve [`AI_LOG.md`](AI_LOG.md): ilk sürüm ChatGPT, tamamlama Claude Code; her satırda araç, görev, yaptığımız değişiklik ve AI'ın hatası |
+| Stateless app, data in a VibeHub database | All data is in the database connected with `DATABASE_URL`; static files are inside the image (WhiteNoise); the container can run with a read-only file system |
+| Non-root user, pinned base image | `Dockerfile`: `python:3.12.16-slim-trixie`, `USER 10001`; system packages are updated during the build and pip is removed from the runtime image |
+| Keys and settings from environment variables | `config/settings.py` (`python-decouple`); secret scanning with gitleaks in CI |
+| Health endpoint and resource limits | `/healthz` (liveness), `/readyz` (also checks the database, returns 503 if it is down); Docker `HEALTHCHECK`; CPU / memory limits in `docker-compose.yml` and on VibeHub |
+| Unit tests and a pipeline with a security check | `tracker/tests.py`: 58 tests (including one test for each rule on slide 6). `.github/workflows/ci.yml`: migration check, tests, bandit, pip-audit, gitleaks, Docker build + `/health/` smoke test. VibeHub build scans (SCA, SAST, secret and image scan): **0 findings** (2026-12-14) |
+| README and AI use log | This file and [`AI_LOG.md`](AI_LOG.md): first version with ChatGPT, finished with Claude Code; each row has the tool, the task, what we changed and the AI's mistake |
 
-## "Assess my project" incelemesi (2026-12-08)
+## "Assess my project" review (2026-12-08)
 
-VibeHub'ın `brownfield-assess`, `brownfield-ready-check` ve `develop-engineering-practices` rehberlerine göre güvenlik, kaynak kullanımı ve ölçeklenme açısından incelendi.
+The project was reviewed for security, resource use and scaling with VibeHub's `brownfield-assess`, `brownfield-ready-check` and `develop-engineering-practices` guides.
 
-| Bulgu | Yapılan |
+| Finding | What we did |
 |---|---|
-| Açılışta migration: 2+ pod aynı anda başlarsa çakışabilir | `manage.py migrate_safe`: PostgreSQL advisory lock ile tek pod migration yapar, diğerleri bekler |
-| Liste sayfalarında satır başına sorgu (N+1); sınırsız liste | Sayımlar tek sorguda (`annotate`); gereksinim listesi 50'lik sayfalarda. Sayfa başına sorgu sayısı veri büyüdükçe artmıyor (testlerle sabitlendi) |
-| Bootstrap üçüncü taraf CDN'den bütünlük kontrolü olmadan yükleniyordu | Bootstrap ve ikonlar uygulamanın içinden sunuluyor (`tracker/static/tracker/vendor/`) |
-| Yazma işlemlerinde yetki kontrolü yok | Kapatıldı: giriş zorunlu, proje başına rol, sunucu tarafında 403 (bkz. "Roller ve yetkiler") |
+| Migrations at startup: 2+ pods starting at the same time could conflict | `manage.py migrate_safe`: one pod runs the migrations under a PostgreSQL advisory lock, the others wait |
+| One query per row on list pages (N+1); unlimited lists | Counts in one query (`annotate`); the requirement list is paginated (50 per page). The number of queries per page does not grow with the data (fixed by tests) |
+| Bootstrap was loaded from a third-party CDN without an integrity check | Bootstrap and the icons are served by the app itself (`tracker/static/tracker/vendor/`) |
+| No permission check on write actions | Closed: login required, a role per project, 403 on the server (see "Roles and permissions") |
 
-Not: HTTPS yönlendirmesi ve HSTS, VibeHub ingress katmanında yapılır; uygulama `X-Forwarded-Proto` başlığına güvenir.
+Note: HTTPS redirection and HSTS are handled by the VibeHub ingress; the app trusts the `X-Forwarded-Proto` header.
 
-## VibeHub'a yayınlama
+## Deploy on VibeHub
 
-1. VibeHub'da projeyi açın; ortam değişkenlerini (yukarıdaki tablo) secret / configmap olarak girin.
-2. Veritabanını bağlayın ve `DATABASE_URL`'i verin.
-3. Bu depodan build alın ve release yayınlayın. Konteyner açılışta `migrate_safe` çalıştırır (kilitli migration), sonra 8000 portunda gunicorn'u başlatır.
-4. Sağlık kontrolü yolları: liveness `/healthz`, readiness `/readyz` (VibeHub varsayılanları).
-5. "Packages" sayfasındaki güvenlik bulgularını kapatın (özellikle critical / high).
+1. Open the project on VibeHub; enter the environment variables (table above) as secrets / configmaps.
+2. Connect the database and provide `DATABASE_URL`.
+3. Build from this repository and publish a release. At startup the container runs `migrate_safe` (locked migrations), then starts gunicorn on port 8000.
+4. Health check paths: liveness `/healthz`, readiness `/readyz` (VibeHub defaults).
+5. Close the security findings on the "Packages" page (especially critical / high). If a fix is published for an OS package, change `OS_PATCH_DATE` in the `Dockerfile` so the build does not reuse the cached layer.
 
-## Demo senaryosu
+## Demo scenario
 
-0. Kayıt ol / giriş yap (`/accounts/signup/`).
-1. Proje oluştur (oluşturan PM olur) → epic ekle → gereksinim yaz → test case ve iki adım ekle.
-2. Sprint oluştur, gereksinimi sprint'e ekle, sprint'i başlat, **Sprint Board**'u aç.
-3. Başka bir sekmede **Çalıştır**'a tıkla, bir adımı **Failed** işaretle ve kaydet.
-4. İlk sekmedeki board'un sayfa yenilenmeden kırmızıya döndüğünü göster (5 sn içinde).
-5. Roller: QA kullanıcısıyla gereksinim sayfasında "Sil" butonu yok; istek doğrudan gönderilirse sunucu 403 döner.
+0. Sign up / log in (`/accounts/signup/`).
+1. Create a project (the creator becomes PM) → add an epic → write a requirement → add a test case with two steps.
+2. Create a sprint, add the requirement to it, start the sprint, open the **Sprint Board**.
+3. In another tab, click **Çalıştır** (Run), mark one step as **Failed** and save.
+4. Show that the board in the first tab turns red without a page reload (within 5 seconds).
+5. Roles: as a QA user there is no "Sil" (Delete) button on the requirement page; if the request is sent directly, the server returns 403.
