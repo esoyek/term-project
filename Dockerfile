@@ -12,7 +12,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 # İşletim sistemi paketlerindeki, düzeltmesi yayınlanmış açıkları kapat (VibeHub image-scan).
-RUN apt-get update \
+# Build önbelleği bu katmanı yeniden kullanırsa yeni yamalar gelmez. Yeni bir açık
+# çıktığında bu tarihi değiştirmek katmanı yeniden çalıştırır.
+ARG OS_PATCH_DATE=2026-12-14
+RUN echo "OS patch date: ${OS_PATCH_DATE}" \
+    && apt-get update \
     && apt-get upgrade -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
