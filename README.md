@@ -1,5 +1,9 @@
 # SprintTrack — Gereksinim, Sprint ve Test Takibi
 
+[![CI](https://github.com/esoyek/term-project/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/esoyek/term-project/actions/workflows/ci.yml)
+
+**Canlı uygulama (VibeHub):** https://term-project.okan-uni.atptech.services
+
 CENG413 dönem projesi. Proje yöneticisi (PM), iş analisti (BA) ve QA analisti aynı tabloya bakar:
 **epic → gereksinim → test case → adım → sonuç**. QA bir sonuç girdiğinde gereksinim ve sprint board'u anında güncellenir.
 
@@ -90,11 +94,11 @@ Hiçbir anahtar veya şifre koda ya da depoya yazılmaz; `.env` dosyası `.gitig
 | Kural | Nerede |
 |---|---|
 | Durumsuz uygulama, veri VibeHub veritabanında | Tüm veri `DATABASE_URL` ile bağlanan veritabanında; statik dosyalar imajın içinde (WhiteNoise); konteyner salt okunur dosya sistemiyle çalışabilir |
-| Root olmayan kullanıcı, sabitlenmiş taban imaj | `Dockerfile`: `python:3.12.16-slim-bookworm`, `USER 10001` |
+| Root olmayan kullanıcı, sabitlenmiş taban imaj | `Dockerfile`: `python:3.12.16-slim-trixie`, `USER 10001`; sistem paketleri build sırasında güncellenir, pip çalışma imajından kaldırılır |
 | Anahtarlar ve ayarlar ortam değişkenlerinden | `config/settings.py` (`python-decouple`); CI'da gitleaks ile sır taraması |
-| Sağlık uç noktası ve kaynak sınırları | `/health/` veritabanını da kontrol eder (503 döner); Docker `HEALTHCHECK`; `docker-compose.yml` içinde CPU / bellek sınırı; VibeHub'da da istek/sınır değerleri verilmeli |
-| Birim testleri ve güvenlik kontrollü pipeline | `.github/workflows/ci.yml`: migration kontrolü, testler, bandit, pip-audit, gitleaks, Docker build + `/health/` duman testi |
-| README ve AI kullanım günlüğü | Bu dosya ve [`AI_LOG.md`](AI_LOG.md) |
+| Sağlık uç noktası ve kaynak sınırları | `/healthz` (liveness), `/readyz` (veritabanını da kontrol eder, 503 döner); Docker `HEALTHCHECK`; `docker-compose.yml` içinde CPU / bellek sınırı; VibeHub'da da istek/sınır değerleri verilmeli |
+| Birim testleri ve güvenlik kontrollü pipeline | `tracker/tests.py`: 58 test (slayt 6'daki her kural için bir test dahil). `.github/workflows/ci.yml`: migration kontrolü, testler, bandit, pip-audit, gitleaks, Docker build + `/health/` duman testi. VibeHub build'inde SCA, SAST, secret ve imaj taraması: **0 bulgu** (2026-12-14) |
+| README ve AI kullanım günlüğü | Bu dosya ve [`AI_LOG.md`](AI_LOG.md): ilk sürüm ChatGPT, tamamlama Claude Code; her satırda araç, görev, yaptığımız değişiklik ve AI'ın hatası |
 
 ## "Assess my project" incelemesi (2026-12-08)
 
@@ -113,13 +117,14 @@ Not: HTTPS yönlendirmesi ve HSTS, VibeHub ingress katmanında yapılır; uygula
 
 1. VibeHub'da projeyi açın; ortam değişkenlerini (yukarıdaki tablo) secret / configmap olarak girin.
 2. Veritabanını bağlayın ve `DATABASE_URL`'i verin.
-3. Bu depodan build alın ve release yayınlayın. Konteyner açılışta `migrate` çalıştırır, sonra 8000 portunda gunicorn'u başlatır.
+3. Bu depodan build alın ve release yayınlayın. Konteyner açılışta `migrate_safe` çalıştırır (kilitli migration), sonra 8000 portunda gunicorn'u başlatır.
 4. Sağlık kontrolü yolları: liveness `/healthz`, readiness `/readyz` (VibeHub varsayılanları).
 5. "Packages" sayfasındaki güvenlik bulgularını kapatın (özellikle critical / high).
 
 ## Demo senaryosu
 
-1. Proje oluştur → epic ekle → gereksinim yaz → test case ve iki adım ekle.
+0. Kayıt ol / giriş yap (`/accounts/signup/`).
+1. Proje oluştur (oluşturan PM olur) → epic ekle → gereksinim yaz → test case ve iki adım ekle.
 2. Sprint oluştur, gereksinimi sprint'e ekle, sprint'i başlat, **Sprint Board**'u aç.
 3. Başka bir sekmede **Çalıştır**'a tıkla, bir adımı **Failed** işaretle ve kaydet.
 4. İlk sekmedeki board'un sayfa yenilenmeden kırmızıya döndüğünü göster (5 sn içinde).
